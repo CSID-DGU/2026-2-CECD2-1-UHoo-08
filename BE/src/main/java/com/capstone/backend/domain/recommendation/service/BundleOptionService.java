@@ -57,7 +57,7 @@ public class BundleOptionService {
 
     /**
      * 칸을 후보 제품으로 바꾸고 합계를 다시 계산해 저장한다. 교체 후보 조회와 같은 계산을 쓴다.
-     * 그 조합의 그 칸과 합계만 바꾸고, 다른 조합과 그래프 상태는 그대로 둔다.
+     * 그 조합의 그 칸과 합계만 바꾸고 설명은 지운다. 다른 조합과 그래프 상태는 그대로 둔다.
      */
     @Transactional
     public BundleSwapResponse swap(UUID userId, UUID jobId, int bundleIndex, BundleSwapRequest request) {
@@ -82,6 +82,8 @@ public class BundleOptionService {
         int slotPosition = selection.bundle().getSlots().indexOf(selection.slot());
         replaceItem((ObjectNode) bundleNode.path("items").get(slotPosition), option, productOf(option.getProductId()));
         bundleNode.put("totalPrice", option.getNewTotal());
+        // 설명은 처음 조합의 점수를 두고 쓴 문구라, 칸을 바꾸면 맞지 않을 수 있어 지운다
+        bundleNode.putNull("description");
         if (selection.budget() != null) {
             bundleNode.putNull("overBudgetReason");
         }
@@ -111,6 +113,24 @@ public class BundleOptionService {
         } catch (IllegalArgumentException e) {
             throw notFound();
         }
+    }
+
+    /**
+     * 세트 찜이 쓰는 조합 하나. 화면이 받은 조합과 같은 변환으로 찾아 칸 이름, 가격, 점수가 그대로 맞는다.
+     * 다 끝난 내 결과의 조합만 찾고, 없으면 404 NOT_FOUND.
+     */
+    @Transactional(readOnly = true)
+    public BundleSnapshot findBundle(UUID userId, UUID jobId, int bundleIndex) {
+        Recommendation job = recommendationRepository.findByIdAndUserId(jobId, userId)
+                .filter(found -> found.getStatus() == JobStatus.COMPLETED)
+                .orElseThrow(BundleOptionService::notFound);
+        JsonNode result = readTree(job.getResult());
+        return new BundleSnapshot(bundleAt(result, bundleIndex),
+                ResultAssembler.intOrNull(result.path("query").path("budgetTotal")), job.getRawQuery());
+    }
+
+    /** 조합과 그 결과의 총예산, 검색 문장 */
+    public record BundleSnapshot(Bundle bundle, Integer budget, String rawQuery) {
     }
 
     /** 고른 조합과 칸, 그 칸의 후보별 계산 */

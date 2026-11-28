@@ -80,10 +80,23 @@ class SummaryBuilderTest {
     @Test
     void 가성비_요청이면_가성비_안내를_환경_요청이면_환경_안내를_보인다() throws Exception {
         assertThat(SummaryBuilder.notice(json("{\"valueSeeking\":true,\"useEnv\":true}")))
-                .isEqualTo("가격 대비 효능과 후기를 함께 보고 골랐어요");
+                .isEqualTo("가성비 기준으로 골랐어요");
         assertThat(SummaryBuilder.notice(json("{\"useEnv\":true}")))
                 .isEqualTo("요즘 지내시는 곳의 날씨와 공기를 함께 반영했어요");
         assertThat(SummaryBuilder.notice(json("{}"))).isNull();
+    }
+
+    @Test
+    void 가성비_요청이면_구분_값과_설명_한_줄을_넘긴다() throws Exception {
+        Summary value = SummaryBuilder.build(json("{\"valueSeeking\":true}"), 3, RecommendationBasis.SELF,
+                null, MissingNode.getInstance());
+        assertThat(value.isValueSeeking()).isTrue();
+        assertThat(value.getNoticeDetail()).isEqualTo("같은 종류 제품보다 싸거나 할인 폭이 큰 제품을 앞에 뒀어요");
+
+        Summary env = SummaryBuilder.build(json("{\"useEnv\":true}"), 3, RecommendationBasis.SELF,
+                null, MissingNode.getInstance());
+        assertThat(env.isValueSeeking()).isFalse();
+        assertThat(env.getNoticeDetail()).isNull();
     }
 
     @ParameterizedTest

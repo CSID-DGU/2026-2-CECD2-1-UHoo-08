@@ -8,6 +8,7 @@
   "bundles": [
     {
       "label": "균형형",
+      "description": "세 단계 점수가 고르게 높아요",
       "totalPrice": 92000,
       "overBudgetReason": null,
       "items": [

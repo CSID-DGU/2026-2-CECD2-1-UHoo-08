@@ -320,6 +320,30 @@ class BundleOptionServiceTest {
                 Product.builder().id(UUID.fromString(id)).brand("새 브랜드").imageUrl("https://img/new").build()));
     }
 
+    @Test
+    void 세트_찜용_조합은_화면과_같은_변환으로_찾고_예산과_검색_문장을_함께_준다() throws IOException {
+        given(recommendationRepository.findByIdAndUserId(jobId, userId)).willReturn(Optional.of(
+                Recommendation.builder().id(jobId).status(JobStatus.COMPLETED).result(sample("S6_BUNDLE"))
+                        .rawQuery("10만원으로 기초 세트").build()));
+
+        BundleOptionService.BundleSnapshot snapshot = service.findBundle(userId, jobId, 1);
+
+        assertThat(snapshot.bundle().getLabel()).isEqualTo("균형형");
+        assertThat(snapshot.bundle().getDescription()).isEqualTo("세 단계 점수가 고르게 높아요");
+        assertThat(snapshot.bundle().getSlots()).extracting(Slot::getLabel).containsExactly("토너", "세럼", "크림");
+        assertThat(snapshot.budget()).isEqualTo(100000);
+        assertThat(snapshot.rawQuery()).isEqualTo("10만원으로 기초 세트");
+    }
+
+    @Test
+    void 끝나지_않은_결과나_없는_조합은_세트로_찜할_수_없다() throws IOException {
+        givenJob(JobStatus.IN_PROGRESS, sample("S6_BUNDLE"), null);
+        assertThatThrownBy(() -> service.findBundle(userId, jobId, 1)).isInstanceOf(BusinessException.class);
+
+        givenJob(JobStatus.COMPLETED, sample("S6_BUNDLE"), null);
+        assertThatThrownBy(() -> service.findBundle(userId, jobId, 9)).isInstanceOf(BusinessException.class);
+    }
+
     private static BundleSwapRequest swapRequest(String slotKey, String productId) {
         return BundleSwapRequest.builder().slotKey(slotKey).productId(productId).build();
     }
@@ -362,6 +386,18 @@ class BundleOptionServiceTest {
         assertThat(saved.path("query")).isEqualTo(before.path("query"));
         assertThat(job.getStateSnapshot()).isEqualTo(snapshotBefore);
         assertThat(job.getUpdatedAt()).isNotNull();
+    }
+
+    @Test
+    void 칸을_바꾸면_처음_조합의_설명을_지운다() throws IOException {
+        Recommendation job = givenLockedJob(JobStatus.COMPLETED, sample("S6_BUNDLE"), sample("S6_BUNDLE_SNAPSHOT"));
+        assertThat(mapper.readTree(job.getResult()).path("bundles").get(0).path("description").asText()).isNotBlank();
+        givenProduct(GENTLE_TONER);
+
+        BundleSwapResponse response = service.swap(userId, jobId, 1, swapRequest("toner", GENTLE_TONER));
+
+        assertThat(response.getBundle().getDescription()).isNull();
+        assertThat(mapper.readTree(job.getResult()).path("bundles").get(0).path("description").isNull()).isTrue();
     }
 
     @Test

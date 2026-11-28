@@ -135,7 +135,7 @@ class RecommendationControllerTest {
     void 세트_제품을_교체하면_갱신된_조합을_돌려준다() throws Exception {
         UUID jobId = UUID.randomUUID();
         given(bundleOptionService.swap(eq(userId), eq(jobId), eq(1), any())).willReturn(new BundleSwapResponse(
-                new RecommendationResultV2Response.Bundle(1, null, "균형형", 46700, 3300, 174, List.of(
+                new RecommendationResultV2Response.Bundle(1, null, "균형형", "두 단계 점수가 고르게 높아요", 46700, 3300, 174, List.of(
                         new RecommendationResultV2Response.Slot("toner", "토너", "p1", "토너 제품", 20500, 88)))));
 
         mockMvc.perform(patch("/recommendations/{jobId}/bundles/{bundleIndex}", jobId, 1)

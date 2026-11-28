@@ -21,7 +21,8 @@ public final class SummaryBuilder {
     static final String POPULAR_BASIS = "최근 30일 기준";
     static final String SELF_FALLBACK = "내 피부 기준";
     static final String OTHER_FALLBACK = "다른 분 기준";
-    static final String VALUE_NOTICE = "가격 대비 효능과 후기를 함께 보고 골랐어요";
+    static final String VALUE_NOTICE = "가성비 기준으로 골랐어요";
+    static final String VALUE_NOTICE_DETAIL = "같은 종류 제품보다 싸거나 할인 폭이 큰 제품을 앞에 뒀어요";
     static final String ENV_NOTICE = "요즘 지내시는 곳의 날씨와 공기를 함께 반영했어요";
     /** 기준 문구에 넣는 조건 수. 오른쪽 위 작은 자리라 하나만 넣는다 */
     static final int BASIS_CONDITIONS = 1;
@@ -60,7 +61,9 @@ public final class SummaryBuilder {
                 totalCount,
                 basisLabel(basis, queryConditions, userSkinType, targetProfile),
                 conditions(query, queryConditions),
-                notice(query));
+                notice(query),
+                noticeDetail(query),
+                valueSeeking(query));
     }
 
     /** 조건 칩. AI 조건 뒤에 예산 문구를 붙인다. 조건 추가 선택지 화면의 현재 조건과 같은 값이다 */
@@ -96,13 +99,22 @@ public final class SummaryBuilder {
     }
 
     static String notice(JsonNode query) {
-        if (query.path("valueSeeking").asBoolean(false)) {
+        if (valueSeeking(query)) {
             return VALUE_NOTICE;
         }
         if (query.path("useEnv").asBoolean(false)) {
             return ENV_NOTICE;
         }
         return null;
+    }
+
+    /** 기준 설명 아래 한 줄. 지금은 가성비 질의에만 있다 */
+    static String noticeDetail(JsonNode query) {
+        return valueSeeking(query) ? VALUE_NOTICE_DETAIL : null;
+    }
+
+    static boolean valueSeeking(JsonNode query) {
+        return query.path("valueSeeking").asBoolean(false);
     }
 
     /** 30000 → "3만원", 35000 → "3.5만원", 12345 → "12,345원" */
