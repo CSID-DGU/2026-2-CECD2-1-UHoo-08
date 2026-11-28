@@ -113,6 +113,24 @@ public class BundleOptionService {
         }
     }
 
+    /**
+     * 세트 찜이 쓰는 조합 하나. 화면이 받은 조합과 같은 변환으로 찾아 칸 이름, 가격, 점수가 그대로 맞는다.
+     * 다 끝난 내 결과의 조합만 찾고, 없으면 404 NOT_FOUND.
+     */
+    @Transactional(readOnly = true)
+    public BundleSnapshot findBundle(UUID userId, UUID jobId, int bundleIndex) {
+        Recommendation job = recommendationRepository.findByIdAndUserId(jobId, userId)
+                .filter(found -> found.getStatus() == JobStatus.COMPLETED)
+                .orElseThrow(BundleOptionService::notFound);
+        JsonNode result = readTree(job.getResult());
+        return new BundleSnapshot(bundleAt(result, bundleIndex),
+                ResultAssembler.intOrNull(result.path("query").path("budgetTotal")), job.getRawQuery());
+    }
+
+    /** 조합과 그 결과의 총예산, 검색 문장 */
+    public record BundleSnapshot(Bundle bundle, Integer budget, String rawQuery) {
+    }
+
     /** 고른 조합과 칸, 그 칸의 후보별 계산 */
     private record Selection(Bundle bundle, Slot slot, Integer budget, List<Option> options) {
     }
