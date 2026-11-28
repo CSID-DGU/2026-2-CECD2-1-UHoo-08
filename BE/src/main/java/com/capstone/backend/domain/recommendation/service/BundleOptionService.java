@@ -57,7 +57,7 @@ public class BundleOptionService {
 
     /**
      * 칸을 후보 제품으로 바꾸고 합계를 다시 계산해 저장한다. 교체 후보 조회와 같은 계산을 쓴다.
-     * 그 조합의 그 칸과 합계만 바꾸고, 다른 조합과 그래프 상태는 그대로 둔다.
+     * 그 조합의 그 칸과 합계만 바꾸고 설명은 지운다. 다른 조합과 그래프 상태는 그대로 둔다.
      */
     @Transactional
     public BundleSwapResponse swap(UUID userId, UUID jobId, int bundleIndex, BundleSwapRequest request) {
@@ -82,6 +82,8 @@ public class BundleOptionService {
         int slotPosition = selection.bundle().getSlots().indexOf(selection.slot());
         replaceItem((ObjectNode) bundleNode.path("items").get(slotPosition), option, productOf(option.getProductId()));
         bundleNode.put("totalPrice", option.getNewTotal());
+        // 설명은 처음 조합의 점수를 두고 쓴 문구라, 칸을 바꾸면 맞지 않을 수 있어 지운다
+        bundleNode.putNull("description");
         if (selection.budget() != null) {
             bundleNode.putNull("overBudgetReason");
         }

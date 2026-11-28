@@ -389,6 +389,18 @@ class BundleOptionServiceTest {
     }
 
     @Test
+    void 칸을_바꾸면_처음_조합의_설명을_지운다() throws IOException {
+        Recommendation job = givenLockedJob(JobStatus.COMPLETED, sample("S6_BUNDLE"), sample("S6_BUNDLE_SNAPSHOT"));
+        assertThat(mapper.readTree(job.getResult()).path("bundles").get(0).path("description").asText()).isNotBlank();
+        givenProduct(GENTLE_TONER);
+
+        BundleSwapResponse response = service.swap(userId, jobId, 1, swapRequest("toner", GENTLE_TONER));
+
+        assertThat(response.getBundle().getDescription()).isNull();
+        assertThat(mapper.readTree(job.getResult()).path("bundles").get(0).path("description").isNull()).isTrue();
+    }
+
+    @Test
     void 바꾼_뒤_다시_조회하면_바뀐_제품이_지금_제품이다() throws IOException {
         Recommendation job = givenLockedJob(JobStatus.COMPLETED, sample("S6_BUNDLE"), sample("S6_BUNDLE_SNAPSHOT"));
         givenProduct(GENTLE_TONER);
