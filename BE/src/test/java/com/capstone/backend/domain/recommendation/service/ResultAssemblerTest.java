@@ -169,7 +169,8 @@ class ResultAssemblerTest {
         assertThat(cheap.getSlots().get(1).getPrice()).isEqualTo(46000);
 
         assertThat(result.getSummary().getConditions()).containsExactly("토너", "세럼", "크림", "총 10만원");
-        assertThat(result.getSummary().getNotice()).isEqualTo("가격 대비 효능과 후기를 함께 보고 골랐어요");
+        assertThat(result.getSummary().getNotice()).isEqualTo("가성비 기준으로 골랐어요");
+        assertThat(result.getSummary().isValueSeeking()).isTrue();
         assertThat(result.getSummary().getTotalCount()).isZero();
     }
 

@@ -41,6 +41,10 @@ public class RecommendationResultV2Response implements RecommendationResultBody 
         private List<String> conditions;
         /** 가성비, 환경 등 기준 설명. 없으면 null */
         private String notice;
+        /** notice 아래 설명 한 줄. 없으면 null */
+        private String noticeDetail;
+        /** 가성비를 찾는 질의면 true. 화면이 목록형 카드로 그린다 */
+        private boolean valueSeeking;
     }
 
     /** 결과 보고서의 되돌리기 안내 */
