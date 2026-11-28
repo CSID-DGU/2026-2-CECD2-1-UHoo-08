@@ -145,6 +145,8 @@ public class RecommendationResultV2Response implements RecommendationResultBody 
         /** 조합 유형. AI 계약에 없어 지금은 null */
         private String type;
         private String label;
+        /** 이름 옆에 붙는 설명 한 줄. 없으면 null */
+        private String description;
         private int total;
         /** 예산 - 합계. 예산이 없으면 null */
         private Integer remaining;

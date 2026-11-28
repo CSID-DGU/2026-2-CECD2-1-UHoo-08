@@ -19,6 +19,7 @@
   "bundles": [
     {
       "label": "균형형",
+      "description": "세 단계 점수가 고르게 높아요",
       "totalPrice": 97000,
       "items": [
         {
@@ -110,6 +111,7 @@
     },
     {
       "label": "알뜰형",
+      "description": "균형형과 점수 차이가 크지 않으면서 가장 저렴해요",
       "totalPrice": 68000,
       "items": [
         {
@@ -201,6 +203,7 @@
     },
     {
       "label": "기능집중형",
+      "description": "세럼 점수를 가장 높게 맞췄어요",
       "totalPrice": 112000,
       "items": [
         {

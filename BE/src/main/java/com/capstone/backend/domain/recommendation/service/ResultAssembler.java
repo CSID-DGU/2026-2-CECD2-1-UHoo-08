@@ -169,7 +169,8 @@ public class ResultAssembler {
                         score));
                 slot++;
             }
-            bundles.add(new Bundle(index++, null, node.path("label").asText(null), total,
+            bundles.add(new Bundle(index++, null, node.path("label").asText(null),
+                    textOrNull(node.path("description")), total,
                     budget == null ? null : budget - total, totalScore, slots));
         }
         return bundles;

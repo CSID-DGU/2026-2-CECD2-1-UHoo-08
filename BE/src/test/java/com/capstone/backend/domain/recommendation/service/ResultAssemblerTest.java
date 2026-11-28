@@ -163,7 +163,10 @@ class ResultAssemblerTest {
                         tuple("serum", "세럼", "비타 세럼", 38000, 75),
                         tuple("cream", "크림", "수분 크림", 32000, 70));
 
+        assertThat(balanced.getDescription()).isEqualTo("세 단계 점수가 고르게 높아요");
+
         Bundle cheap = result.getBundles().get(1);
+        assertThat(cheap.getDescription()).isNull();
         assertThat(cheap.getIndex()).isEqualTo(2);
         assertThat(cheap.getRemaining()).isEqualTo(39000);
         assertThat(cheap.getSlots().get(1).getPrice()).isEqualTo(46000);
