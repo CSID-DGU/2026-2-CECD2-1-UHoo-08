@@ -64,10 +64,12 @@ public class WishlistSetService {
         Map<String, Product> products = productsOf(bundle.getSlots());
         int position = 0;
         for (Slot slot : bundle.getSlots()) {
+            // 한 칸이라도 빠지면 구성과 합계가 어긋나므로 세트를 남기지 않는다
             Product product = products.get(slot.getProductId());
-            if (product != null) {
-                set.addItem(WishlistSetItem.of(set, product, position, slot.getLabel(), slot.getPrice(), slot.getScore()));
+            if (product == null) {
+                throw notFound();
             }
+            set.addItem(WishlistSetItem.of(set, product, position, slot.getLabel(), slot.getPrice(), slot.getScore()));
             position++;
         }
         if (set.getItems().isEmpty()) {
@@ -98,7 +100,7 @@ public class WishlistSetService {
         return wishlistSetRepository.findByIdAndUser_Id(setId, userId).orElseThrow(WishlistSetService::notFound);
     }
 
-    /** 칸의 제품. 제품 id 가 UUID 가 아니거나 상품 테이블에 없으면 빠진다 */
+    /** 칸의 제품. 제품 id 가 UUID 가 아니거나 상품 테이블에 없으면 맵에 없다 */
     private Map<String, Product> productsOf(List<Slot> slots) {
         List<UUID> ids = slots.stream()
                 .map(Slot::getProductId)

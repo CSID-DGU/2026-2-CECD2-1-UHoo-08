@@ -31,7 +31,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -114,20 +113,18 @@ class WishlistSetServiceTest {
     }
 
     @Test
-    void 상품_테이블에_없는_제품은_빼고_칸_순서는_지킨다() {
+    void 구성_제품이_하나라도_상품_테이블에_없으면_404이고_저장하지_않는다() {
         given(wishlistSetRepository.findByUser_IdAndJobIdAndBundleIndex(userId, jobId, 1)).willReturn(Optional.empty());
         givenBundle(List.of(
                 new Slot("skin", "스킨", "not-a-uuid", "없는 제품", 22000, 90),
                 new Slot("lotion", "로션", LOTION, "세라마이드 로션", 26200, 86)));
         given(userRepository.findById(userId)).willReturn(Optional.of(user));
         given(productRepository.findAllById(any())).willReturn(List.of(product(LOTION, "세라마이드 로션")));
-        given(wishlistSetRepository.save(any())).willAnswer(invocation -> invocation.getArgument(0));
 
-        WishlistSetResponse set = service.add(userId, new WishlistSetAddRequest(jobId, 1)).set();
-
-        assertThat(set.getItems()).extracting(WishlistSetResponse.Item::getSlotLabel).containsExactly("로션");
-        verify(wishlistSetRepository).save(argThat(saved ->
-                saved.getItems().size() == 1 && saved.getItems().get(0).getPosition() == 1));
+        assertThatThrownBy(() -> service.add(userId, new WishlistSetAddRequest(jobId, 1)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(ErrorCode.NOT_FOUND);
+        verify(wishlistSetRepository, never()).save(any());
     }
 
     @Test
