@@ -120,6 +120,8 @@ public class RecommendationResultV2Response implements RecommendationResultBody 
         private String productId;
         private String name;
         private String brand;
+        /** AI 값이 없으면 상품 이미지. 둘 다 없으면 null */
+        private String imageUrl;
         private Integer price;
         /** AI 가 점수 분해에 유사도를 넣었을 때만. 없으면 null */
         private Double similarity;
@@ -133,6 +135,8 @@ public class RecommendationResultV2Response implements RecommendationResultBody 
         private String productId;
         private String name;
         private String brand;
+        /** AI 값이 없으면 상품 이미지. 둘 다 없으면 null */
+        private String imageUrl;
         private Integer price;
     }
 

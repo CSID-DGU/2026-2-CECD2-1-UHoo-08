@@ -79,6 +79,8 @@ class ResultAssemblerTest {
         assertThat(result.getExcluded().getCount()).isEqualTo(2);
         assertThat(result.getExcluded().getItems()).extracting(ExcludedItem::getReason).containsExactly("OWNED", "CONFLICT");
         assertThat(result.getSimilarUserProducts()).extracting("name", "price").containsExactly(tuple("세미매트 쿠션", 45000));
+        // AI 가 이미지를 비워 두고 상품 정보도 없으면 이미지는 비운다
+        assertThat(result.getSimilarUserProducts().get(0).getImageUrl()).isNull();
         assertThat(result.getAlternatives()).isEmpty();
         assertThat(result.getAlternativesDroppedCount()).isZero();
         assertThat(result.getBundles()).isEmpty();
@@ -107,7 +109,22 @@ class ResultAssemblerTest {
                 .containsExactly(tuple("글로우 쿠션", 88.0, 81), tuple("수분 쿠션", null, 77));
         // 상품 정보도 없으면 가격은 비운다
         assertThat(result.getAlternatives().get(1).getPrice()).isNull();
+        assertThat(result.getAlternatives().get(0).getImageUrl()).isEqualTo("https://img/glow-cushion");
         assertThat(result.getSummary().getBasisLabel()).isEqualTo("지성 기준");
+    }
+
+    @Test
+    void 대체_상품과_비슷한_사람들_제품의_이미지는_AI_값이_없으면_상품_이미지로_채운다() throws IOException {
+        String seminatte = "33333333-3333-3333-3333-333333333333";
+        Product product = Product.builder().id(UUID.fromString(seminatte)).name("상품").brand("브랜드").category("base")
+                .imageUrl("https://img/product").build();
+
+        RecommendationResultV2Response evaluate = assemble("S1_EVALUATE", RecommendationBasis.SELF, Map.of(seminatte, product));
+        assertThat(evaluate.getAlternatives()).extracting(Alternative::getImageUrl)
+                .containsExactly("https://img/glow-cushion", "https://img/product");
+
+        RecommendationResultV2Response search = assemble("S2_SEARCH", RecommendationBasis.SELF, Map.of(seminatte, product));
+        assertThat(search.getSimilarUserProducts().get(0).getImageUrl()).isEqualTo("https://img/product");
     }
 
     @Test
