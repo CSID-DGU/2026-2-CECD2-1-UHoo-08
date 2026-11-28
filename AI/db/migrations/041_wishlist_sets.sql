@@ -43,7 +43,7 @@ CREATE INDEX IF NOT EXISTS idx_wishlist_sets_user ON wishlist_sets (user_id, cre
 CREATE TABLE IF NOT EXISTS wishlist_set_items (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   set_id      UUID NOT NULL REFERENCES wishlist_sets (id) ON DELETE CASCADE,
-  product_id  UUID NOT NULL REFERENCES products (product_id) ON DELETE CASCADE,
+  product_id  UUID NOT NULL REFERENCES products (product_id),
   position    INT  NOT NULL CHECK (position >= 0),
   slot_label  TEXT,
   price       INT  CHECK (price >= 0),
@@ -51,6 +51,8 @@ CREATE TABLE IF NOT EXISTS wishlist_set_items (
   UNIQUE (set_id, position)
 );
 
+COMMENT ON COLUMN wishlist_set_items.product_id IS
+  '구성 제품. 찜한 때의 구성과 합계가 어긋나지 않게, 세트에 담긴 제품은 지울 수 없다';
 COMMENT ON COLUMN wishlist_set_items.position IS
   '조합 안 칸 순서. 0부터';
 COMMENT ON COLUMN wishlist_set_items.slot_label IS
