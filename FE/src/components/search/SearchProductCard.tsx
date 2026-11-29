@@ -1,9 +1,16 @@
 import { useRef, useState } from "react";
-import { Heart, Star, ThumbsUp } from "lucide-react";
+import { Heart, Star, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ResultBadges, type CardBadge } from "./ResultBadges";
 import type { AiSearchProduct } from "../../api/productApi";
 import { ProductThumbnail } from "../common/ProductThumbnail";
+import { BoldText } from "../common/BoldText";
 
-export function SearchProductCard({ product, rank, rankLabel, personalization, rating, reviewCount, showScore = true, reason, feedbackSent, saved, onOpen, onToggleSaved, onFeedback }: {
+/** 보유 제품과 시간대를 나눠 쓰라는 배지. 카드 이미지 위에 "나눠 쓰기"로 따로 보여준다 */
+function conflictBadge(badges?: CardBadge[] | null): CardBadge | null {
+  return badges?.find((badge) => badge.type === "CONFLICT_SEPARATE" && badge.text) ?? null;
+}
+
+export function SearchProductCard({ product, rank, rankLabel, personalization, rating, reviewCount, showScore = true, reason, summary, feedbackSent, saved, onOpen, onToggleSaved, onFeedback, badges }: {
   product: AiSearchProduct;
   rank: number;
   rankLabel: string | null;
@@ -15,21 +22,27 @@ export function SearchProductCard({ product, rank, rankLabel, personalization, r
   showScore?: boolean;
   /** 추천 이유 한 줄 */
   reason?: string | null;
+  /** 점수 한 줄 요약. "**키워드**" 는 굵게. 있으면 추천 이유 대신 보여준다 */
+  summary?: string | null;
   /** 이미 피드백을 보낸 제품 */
   feedbackSent?: boolean;
-  saved: boolean;
+  saved?: boolean;
   onOpen: () => void;
-  onToggleSaved: () => Promise<void>;
-  /** 있으면 '이 추천 어땠나요' 버튼을 보여준다 */
-  onFeedback?: () => void;
+  /** 없으면 관심 상품 버튼을 숨긴다 */
+  onToggleSaved?: () => Promise<void>;
+  /** 있으면 '이 추천 어땠나요' 버튼을 보여준다. liked 는 누른 쪽 */
+  onFeedback?: (liked: boolean) => void;
+  /** 결과 카드 배지(items[].badges) */
+  badges?: CardBadge[] | null;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const submitting = useRef(false);
   const score = Number.isFinite(personalization) ? personalization : Number.isFinite(product.matchScore) ? product.matchScore : null;
   const personal = Number.isFinite(personalization);
+  const split = conflictBadge(badges);
   async function toggleSaved() {
-    if (submitting.current) return;
+    if (submitting.current || !onToggleSaved) return;
     submitting.current = true;
     setPending(true); setError("");
     try { await onToggleSaved(); }
@@ -39,7 +52,7 @@ export function SearchProductCard({ product, rank, rankLabel, personalization, r
   return <article className="relative min-w-0 [container-type:inline-size]">
     <button type="button" onClick={onOpen} aria-label={`${product.name} 상세 보기`} className="block w-full rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-600">
       <div className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-[14px] bg-surface-tint">
-        <span className="absolute left-3 top-3 z-10 text-xs font-semibold text-slate-500">{rank}</span>
+        {split ? <span className="absolute left-2 top-2 z-10 rounded-md border border-warn-400 bg-warn-50 px-2 py-0.5 text-[11px] font-semibold text-warn-700">나눠 쓰기</span> : <span className="absolute left-3 top-3 z-10 text-xs font-semibold text-slate-500">{rank}</span>}
         {rankLabel && <span className="absolute right-2 top-2 z-10 max-w-[calc(100%-40px)] rounded-md bg-white px-2 py-1 text-[11px] font-medium text-primary-700 shadow-sm">{rankLabel}</span>}
         {product.imageUrl ? <img src={product.imageUrl} alt="" loading={rank <= 2 ? "eager" : "lazy"} className="h-full w-full object-contain p-4" /> : <ProductThumbnail className="h-full w-full bg-surface-tint" shape={product.name.includes("쿠션") ? "cushion" : "bottle"} />}
       </div>
@@ -55,14 +68,20 @@ export function SearchProductCard({ product, rank, rankLabel, personalization, r
           {score != null && <span className="text-xs font-semibold tabular-nums text-primary-600">{Math.round(score)}점</span>}
         </>}
       </div>}
-      {reason && <p className="mt-1.5 line-clamp-2 text-[11px] leading-4 text-slate-500">{reason}</p>}
+      <ResultBadges badges={badges} className="mt-2" />
+      {summary ? <p className="mt-1.5 line-clamp-2 text-[11px] leading-4 text-slate-600"><BoldText text={summary} boldClassName="font-semibold text-primary-700" /></p>
+        : reason && <p className="mt-1.5 line-clamp-2 text-[11px] leading-4 text-slate-500">{reason}</p>}
     </button>
-    {onFeedback && <button type="button" onClick={onFeedback} className="mt-1.5 flex min-h-8 items-center gap-1 text-[11px] text-slate-500">
-      <ThumbsUp aria-hidden="true" className="h-3.5 w-3.5" /> {feedbackSent ? "피드백 다시 보내기" : "이 추천 어땠나요?"}
-    </button>}
-    <button type="button" onClick={() => void toggleSaved()} disabled={pending} aria-label={`${product.name} 관심 상품`} aria-pressed={saved} className={`absolute right-2 top-[calc(100cqw-48px)] grid h-10 w-10 place-items-center rounded-full bg-white shadow-sm disabled:opacity-50 ${saved ? "text-primary-600" : "text-slate-500"}`}>
+    {onFeedback && <div className="mt-1.5 flex min-h-8 items-center justify-between gap-1 text-[11px] text-slate-500">
+      <span>{feedbackSent ? "의견을 보냈어요" : "이 추천 어때요?"}</span>
+      <span className="flex">
+        <button type="button" onClick={() => onFeedback(true)} aria-label={`${product.name} 좋아요`} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-50"><ThumbsUp aria-hidden="true" className="h-4 w-4" /></button>
+        <button type="button" onClick={() => onFeedback(false)} aria-label={`${product.name} 별로예요`} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-50"><ThumbsDown aria-hidden="true" className="h-4 w-4" /></button>
+      </span>
+    </div>}
+    {onToggleSaved && <button type="button" onClick={() => void toggleSaved()} disabled={pending} aria-label={`${product.name} 관심 상품`} aria-pressed={saved} className={`absolute right-2 top-[calc(100cqw-48px)] grid h-10 w-10 place-items-center rounded-full bg-white shadow-sm disabled:opacity-50 ${saved ? "text-primary-600" : "text-slate-500"}`}>
       <Heart aria-hidden="true" className="h-[18px] w-[18px]" fill={saved ? "currentColor" : "none"} strokeWidth={1.7} />
-    </button>
+    </button>}
     {error && <p role="alert" className="mt-2 text-[11px] leading-4 text-red-700">{error}</p>}
   </article>;
 }

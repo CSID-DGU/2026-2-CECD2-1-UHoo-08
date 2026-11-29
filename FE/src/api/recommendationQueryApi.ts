@@ -70,6 +70,11 @@ export interface ResultItem {
   breakdown: { key: string; label: string; score: number; weight: number }[] | null;
   badges: { type: string; text: string }[] | null;
   reason: string | null;
+  /**
+   * 점수 한 줄 요약(50자 이내). 굵게 보일 키워드는 "**키워드**" 로 감싸 온다.
+   * BE 가 아직 내려주지 않을 수 있어 없을 수도 있다(MOCK_UNREADY 면 화면이 만들어 쓴다).
+   */
+  summary?: string | null;
   /** 조건 수정 결과에서만. NEW, SAME, UP, DOWN */
   change: "NEW" | "SAME" | "UP" | "DOWN" | null;
   rankDelta: number | null;
@@ -177,10 +182,19 @@ export interface RefinementHistoryStep {
   isCurrent: boolean;
 }
 
+/** basis=OTHER 일 때 쓰실 분 정보 (BE RecommendationQueryRequest.TargetProfile). 모든 필드 선택 */
+export interface TargetProfile {
+  relation?: "MOM" | "DAD" | "CHILD" | "FRIEND" | "GIFT" | "CUSTOM";
+  personalColor?: "SPRING_WARM" | "SUMMER_COOL" | "AUTUMN_MUTE" | "WINTER_COOL" | "UNKNOWN";
+  skinType?: "DRY" | "NORMAL" | "OILY" | "COMBINATION" | "OILY_DEHYDRATED";
+  skinConcerns?: ("SENSITIVE" | "DEHYDRATED" | "WRINKLE" | "BRIGHTENING" | "PORE")[];
+}
+
 export const requestQuery = (body: {
   query?: string;
   baseProductId?: string;
   basis?: RecommendationBasis;
+  targetProfile?: TargetProfile;
 }) =>
   api.post<ApiResponse<{ jobId: string; estimatedSeconds: number; statusUrl: string }>>(
     "/recommendations/queries",

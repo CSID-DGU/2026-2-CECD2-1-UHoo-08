@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ChevronRight,
   History,
+  Info,
   Loader2,
   Plus,
   Shuffle,
@@ -45,6 +46,15 @@ import {
   RecommendationFeedbackSheet,
   type FeedbackValue,
 } from "../../components/recommendation/RecommendationFeedbackSheet";
+import {
+  DEFAULT_OTHER_PROFILE,
+  OtherProfileForm,
+  type OtherProfile,
+} from "../../components/recommendation/OtherProfileForm";
+import {
+  otherProfileChips,
+  toTargetProfile,
+} from "../../components/recommendation/otherProfile";
 import { RecommendationRefinementSheet } from "../../components/recommendation/RecommendationRefinementSheet";
 import {
   RefinementHistorySheet,
@@ -57,7 +67,12 @@ import { SearchTopBar } from "../../components/search/SearchTopBar";
 import { RelatedProductRow } from "../../components/search/RelatedProductRow";
 import { BundleResult } from "../../components/search/BundleResult";
 import { EvaluationReport } from "../../components/search/EvaluationReport";
-import { MOCK_UNREADY, isMockJob, mockBundleResult } from "../../mocks/unready";
+import {
+  MOCK_UNREADY,
+  isMockJob,
+  mockBundleResult,
+  mockItemSummary,
+} from "../../mocks/unready";
 import { ProductLensSheet } from "../../components/search/ProductLensSheet";
 import { useProductLens } from "../../components/search/useProductLens";
 import { addRecentSearch, saveLastSearch } from "../../lib/localHistory";
@@ -76,8 +91,7 @@ const RESULT_BASES: { id: RecommendationBasis; label: string }[] = [
   { id: "OTHER", label: "다른 사람" },
 ];
 
-/** 다른 사람 기준은 받는 사람 정보 입력 화면이 아직 없어 요청하지 않는다. */
-const READY_BASES: RecommendationBasis[] = ["SELF", "POPULAR"];
+const READY_BASES: RecommendationBasis[] = ["SELF", "POPULAR", "OTHER"];
 
 const POLL_INTERVAL_MS = 1200;
 const POLL_LIMIT_MS = 180_000;
@@ -103,6 +117,8 @@ interface SavedSearchView {
   result: QueryResult | null;
   /** 제품명 검색 결과. 있으면 AI 추천 대신 이 목록을 보여준다 */
   products?: ProductSearchItem[] | null;
+  /** 다른 사람 기준으로 찾을 때 고른 쓰실 분 정보 */
+  otherProfile?: OtherProfile | null;
   scrollTop: number;
 }
 
@@ -121,11 +137,14 @@ function requestQueryOnce(
   entry: string,
   query: string,
   basis: RecommendationBasis,
+  other: OtherProfile | null = null,
 ) {
-  const key = JSON.stringify([entry, query, basis]);
+  const targetProfile =
+    basis === "OTHER" && other ? toTargetProfile(other) : undefined;
+  const key = JSON.stringify([entry, query, basis, targetProfile ?? null]);
   const pending = pendingQueries.get(key);
   if (pending) return pending;
-  const request = requestQuery({ query, basis });
+  const request = requestQuery({ query, basis, targetProfile });
   pendingQueries.set(key, request);
   // 성공하면 잠시 뒤 지운다. 같은 화면에서 '다시 검색'은 새 job 을 만들어야 한다.
   // 실패하면 바로 지워 다음 시도가 실패한 요청을 다시 받지 않게 한다.
@@ -235,6 +254,11 @@ function SearchResultContent() {
   const [products, setProducts] = useState<ProductSearchItem[] | null>(
     saved?.products ?? null,
   );
+  // 다른 사람 기준. 탭을 처음 누르면 쓰실 분 정보 화면을 띄운다.
+  const [otherProfile, setOtherProfile] = useState<OtherProfile | null>(
+    saved?.otherProfile ?? null,
+  );
+  const [otherFormOpen, setOtherFormOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>(
     saved?.products?.length
       ? "products"
@@ -263,6 +287,11 @@ function SearchResultContent() {
     RefinementHistoryEntry[]
   >([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  // 방금 더한 조건과 더하기 전 조건. 조건 추가 결과 배너에서 바뀐 칩을 강조한다.
+  const [refineInfo, setRefineInfo] = useState<{
+    added: string[];
+    before: string[];
+  } | null>(null);
   const [historyError, setHistoryError] = useState("");
 
   const [feedbackTarget, setFeedbackTarget] = useState<{
@@ -404,13 +433,14 @@ function SearchResultContent() {
       jobId,
       result,
       products,
+      otherProfile,
       scrollTop: scrollContainer.current?.scrollTop ?? 0,
     };
     searchViews.set(cacheKey, view);
     writeSearchView(cacheKey, view);
     if (searchViews.size > 20)
       searchViews.delete(searchViews.keys().next().value!);
-  }, [cacheKey, submitted, baseQuery, basis, jobId, result, products]);
+  }, [cacheKey, submitted, baseQuery, basis, jobId, result, products, otherProfile]);
 
   useLayoutEffect(() => {
     const container = scrollContainer.current;
@@ -436,6 +466,29 @@ function SearchResultContent() {
     }, toastChangeId ? 6000 : 3000);
     return () => clearTimeout(timer);
   }, [toast, toastChangeId]);
+
+  // 조건을 더한 결과면 수정 이력 단계 수를 미리 받아 버튼에 보여준다.
+  const parentJobId = result?.parentJobId ?? null;
+  useEffect(() => {
+    if (!parentJobId || !jobId || isMockJob(jobId)) return;
+    let active = true;
+    getRefinementHistory(jobId)
+      .then(({ data }) => {
+        if (!active || !Array.isArray(data?.steps)) return;
+        setHistoryEntries(
+          data.steps.map((item) => ({
+            jobId: item.jobId,
+            title: item.label,
+            detail: item.detail,
+            candidateCount: item.candidateCount,
+          })),
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [parentJobId, jobId]);
 
   // ── job 흐름 ──────────────────────────────────────────────────────────
   // 기준별로 본 결과는 basisResultCache 에 둔다. 새로 검색하면 비운다.
@@ -571,7 +624,10 @@ function SearchResultContent() {
     query: string,
     nextBasis: RecommendationBasis,
     display?: string,
-    { switchBasis = false }: { switchBasis?: boolean } = {},
+    {
+      switchBasis = false,
+      other = otherProfile,
+    }: { switchBasis?: boolean; other?: OtherProfile | null } = {},
   ) {
     const text = query.trim();
     if (!text) return;
@@ -582,6 +638,7 @@ function SearchResultContent() {
     setBasis(nextBasis);
     setFeedbackSent({});
     setHistoryEntries([]);
+    setRefineInfo(null);
     setSheet(null);
     setStep("입력하신 요청을 이해하고 있어요");
     setProgress(null);
@@ -601,7 +658,7 @@ function SearchResultContent() {
     }
     try {
       const { data } = await withDeadline(
-        requestQueryOnce(cacheKey, text, nextBasis),
+        requestQueryOnce(cacheKey, text, nextBasis, other),
         30_000,
       );
       if (current !== version.current) return;
@@ -642,7 +699,7 @@ function SearchResultContent() {
     }
     if (current !== version.current) return;
     if (!found.length) {
-      await startQuery(text, basis === "OTHER" ? "SELF" : basis);
+      await startQuery(text, basis === "OTHER" && !otherProfile ? "SELF" : basis);
       return;
     }
     setProducts(found);
@@ -712,6 +769,7 @@ function SearchResultContent() {
       else free.push(text);
     }
     const current = ++version.current;
+    setRefineInfo({ added: selected, before: conditions });
     setSheet(null);
     setFeedbackSent({});
     setStep("조건을 더해 후보를 다시 찾고 있어요");
@@ -776,6 +834,7 @@ function SearchResultContent() {
       if (current !== version.current) return;
       setJobId(targetJobId);
       setFeedbackSent({});
+      setRefineInfo(null);
       showResult(data);
     } catch (error) {
       if (current !== version.current) return;
@@ -811,8 +870,9 @@ function SearchResultContent() {
 
   function changeBasis(next: RecommendationBasis) {
     if (next === basis) return;
-    if (!READY_BASES.includes(next)) {
-      setBasis(next);
+    // 다른 사람은 쓰실 분 정보를 먼저 받는다.
+    if (next === "OTHER" && !otherProfile) {
+      setOtherFormOpen(true);
       return;
     }
     // 이 검색에서 이 기준으로 이미 본 결과가 있으면 다시 묻지 않고 그대로 보여준다.
@@ -1092,23 +1152,78 @@ function SearchResultContent() {
                 aria-busy={switching}
                 className={`transition-opacity ${switching ? "pointer-events-none opacity-50" : ""}`}
               >
-                {!READY_BASES.includes(basis) && (
-                  <div className="px-4 py-14 text-center">
-                    <p className="text-sm font-semibold text-gray-500">
-                      다른 사람 기준 검색을 준비하고 있어요
+                {ready && basis === "OTHER" && otherProfile && (
+                  <div className="mt-4 rounded-xl border border-primary-150 bg-primary-50 p-3.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-caption font-semibold text-primary-700">
+                        {result?.summary?.basisLabel ||
+                          `${otherProfile.recipient} 기준으로 골랐어요`}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setOtherFormOpen(true)}
+                        className="min-h-8 shrink-0 rounded-lg border border-primary-200 bg-white px-2.5 text-[11px] font-semibold text-primary-600"
+                      >
+                        수정
+                      </button>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {otherProfileChips(otherProfile).map((chip) => (
+                        <span
+                          key={chip}
+                          className="rounded-md bg-white px-2 py-1 text-[11px] text-slate-600"
+                        >
+                          {chip}
+                        </span>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-[11px] text-slate-500">
+                      모르는 항목은 순한 쪽으로 잡았어요
                     </p>
-                    <p className="mt-2 text-xs leading-5 text-gray-300">
-                      받는 분의 피부 정보를 입력하는 화면이 아직 없어요.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setBasis(result?.basis ?? "SELF")}
-                      className="mt-4 min-h-10 rounded-lg bg-primary-50 px-4 text-xs font-semibold text-primary-600"
-                    >
-                      현재 검색 결과 보기
-                    </button>
                   </div>
                 )}
+                {ready && result?.parentJobId && (() => {
+                  const parent = result.parentJobId;
+                  const added = refineInfo?.added ?? [];
+                  const before = new Set(refineInfo?.before ?? []);
+                  const changed = (chip: string) =>
+                    refineInfo != null &&
+                    (!before.has(chip) || added.includes(chip));
+                  return (
+                    <div className="mt-4 rounded-xl border border-primary-150 bg-primary-50 p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-caption font-semibold text-primary-700">
+                          {added.length
+                            ? `${added.map((label) => `‘${label}’`).join("와 ")}를 더했어요`
+                            : "조건을 더한 결과예요"}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void restoreStep(parent)}
+                          className="flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-primary-200 bg-white px-2.5 text-[11px] font-semibold text-primary-600"
+                        >
+                          <Undo2 aria-hidden="true" className="h-3.5 w-3.5" />
+                          되돌리기
+                        </button>
+                      </div>
+                      {conditions.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {conditions.map((chip, index) => (
+                            <span
+                              key={`${index}-${chip}`}
+                              className={`rounded-md px-2 py-1 text-[11px] ${changed(chip) ? "bg-primary-600 font-semibold text-white" : "bg-white text-slate-600"}`}
+                            >
+                              {chip}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <p className="mt-2 text-[11px] text-slate-500">
+                        조건에 맞는 후보를 다시 찾았어요
+                      </p>
+                    </div>
+                  );
+                })()}
                 {ready && result?.summary?.notice && (
                   <p className="mt-4 rounded-xl bg-primary-50 p-3 text-[11px] leading-5 text-primary-600">
                     {result.summary.notice}
@@ -1141,6 +1256,15 @@ function SearchResultContent() {
                 {evaluation && (
                   <EvaluationReport
                     item={items[0]}
+                    feedbackSent={Boolean(feedbackSent[items[0].productId])}
+                    onFeedback={
+                      mockResult
+                        ? undefined
+                        : (liked) => {
+                            setFeedbackError("");
+                            setFeedbackTarget({ item: items[0], liked });
+                          }
+                    }
                     onOpen={() =>
                       openProduct({
                         id: items[0].productId,
@@ -1165,6 +1289,13 @@ function SearchResultContent() {
                           <span>{items.length}개 결과</span>
                         </p>
                       </div>
+                      {result?.parentJobId &&
+                        items.some((item) => item.change === "NEW") && (
+                          <span className="text-xs font-semibold text-primary-600">
+                            새로 찾은 후보{" "}
+                            {items.filter((item) => item.change === "NEW").length}개
+                          </span>
+                        )}
                       {result?.summary?.basisLabel && (
                         <span className="text-xs text-slate-500">
                           {result.summary.basisLabel}
@@ -1172,10 +1303,17 @@ function SearchResultContent() {
                       )}
                     </div>
                     {result?.excluded && result.excluded.count > 0 && (
-                      <p className="mt-1 text-[11px] text-slate-500">
-                        보유 제품과 겹치거나 함께 쓰기 어려운 제품{" "}
-                        {result.excluded.count}개는 뺐어요
-                      </p>
+                      <ExcludedNotice excluded={result.excluded} />
+                    )}
+                    {basis === "POPULAR" && (
+                      <div className="mt-3 rounded-xl bg-primary-50 px-3.5 py-3">
+                        <p className="text-caption font-semibold text-primary-700">
+                          내 피부는 반영하지 않은 순서예요
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          평점과 최근 구매·조회 수만 보고 줄 세웠어요
+                        </p>
+                      </div>
                     )}
                     <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5">
                       {items.map((item, index) => (
@@ -1183,18 +1321,27 @@ function SearchResultContent() {
                           key={item.productId}
                           product={toCardProduct(item)}
                           rank={index + 1}
-                          rankLabel={rankLabel(item)}
+                          rankLabel={
+                            rankLabel(item) ??
+                            (basis === "POPULAR" ? `${index + 1}위` : null)
+                          }
                           personalization={item.totalScore}
                           rating={item.rating}
                           reviewCount={item.reviewCount}
                           reason={item.reason}
+                          summary={item.summary || mockItemSummary(item.breakdown)}
+                          badges={item.badges}
                           feedbackSent={Boolean(feedbackSent[item.productId])}
                           saved={Boolean(wishlistIds?.[item.productId])}
                           onToggleSaved={() => toggleWishlist(item.productId)}
-                          onFeedback={() => {
-                            setFeedbackError("");
-                            setFeedbackTarget({ item, liked: true });
-                          }}
+                          onFeedback={
+                            mockResult
+                              ? undefined
+                              : (liked) => {
+                                  setFeedbackError("");
+                                  setFeedbackTarget({ item, liked });
+                                }
+                          }
                           onOpen={() =>
                             openProduct({
                               id: item.productId,
@@ -1298,6 +1445,7 @@ function SearchResultContent() {
               className="pointer-events-auto flex min-h-11 items-center gap-1.5 rounded-[14px] border border-slate-200 bg-white px-3 text-xs text-slate-600 shadow-tint-md"
             >
               <History aria-hidden="true" className="h-4 w-4" /> 수정 이력
+              {historyEntries.length > 1 && ` ${historyEntries.length - 1}단계`}
             </button>
           )}
           <button
@@ -1406,6 +1554,27 @@ function SearchResultContent() {
           onSelect={(target) => void restoreStep(target)}
         />
       )}
+      {otherFormOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-white">
+          <div className="mx-auto max-w-[430px]">
+            <OtherProfileForm
+              initial={otherProfile ?? DEFAULT_OTHER_PROFILE}
+              onBack={() => setOtherFormOpen(false)}
+              onSubmit={(profile) => {
+                setOtherFormOpen(false);
+                setOtherProfile(profile);
+                // 쓰실 분 정보가 바뀌었으니 전에 본 다른 사람 결과는 버린다.
+                const cached = basisResultCache.get(cacheKey);
+                if (cached) delete cached.OTHER;
+                void startQuery(baseQuery, "OTHER", undefined, {
+                  switchBasis: phase === "done" && Boolean(result),
+                  other: profile,
+                });
+              }}
+            />
+          </div>
+        </div>
+      )}
       {feedbackTarget && (
         <RecommendationFeedbackSheet
           product={{
@@ -1435,3 +1604,48 @@ const DEFAULT_PRESET_KEYS: Record<string, RefinePresetKey> = {
   "자외선 차단": "UV_PROTECT",
   "민감성도 괜찮은": "SENSITIVE_OK",
 };
+
+/** 뺀 제품 안내. [보기]를 누르면 뺀 제품 이름과 이유를 펼친다 */
+function ExcludedNotice({
+  excluded,
+}: {
+  excluded: NonNullable<QueryResult["excluded"]>;
+}) {
+  const [open, setOpen] = useState(false);
+  const list = Array.isArray(excluded.items) ? excluded.items : [];
+  return (
+    <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2.5 text-[11px] text-slate-500">
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5">
+          <Info aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+          <span>
+            쓰시는 제품과 겹치거나 같이 쓰면 안 되는{" "}
+            <b className="font-semibold text-slate-700">{excluded.count}개</b>는 뺐어요
+          </span>
+        </p>
+        {list.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen((value) => !value)}
+            className="min-h-8 shrink-0 px-1 font-semibold text-primary-600"
+          >
+            {open ? "접기" : "보기"}
+          </button>
+        )}
+      </div>
+      {open && (
+        <ul className="mt-2 grid gap-1.5 border-t border-slate-200 pt-2">
+          {list.map((item) => (
+            <li key={item.productId}>
+              <span className="font-semibold text-slate-700">
+                {item.name ?? "이름 없는 제품"}
+              </span>{" "}
+              · {item.detail || item.reason}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

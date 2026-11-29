@@ -21,6 +21,22 @@ export const isMockJob = (jobId: string | null | undefined) => Boolean(jobId?.st
 
 // ── 공통 ─────────────────────────────────────────────────────────────────
 
+/**
+ * 점수 한 줄 요약(items[].summary)의 목데이터. 서버 값이 없고 목데이터 모드일 때만 쓴다.
+ * 점수 내역에서 가장 높은 항목과 가장 낮은 항목으로 만든다.
+ */
+export function mockItemSummary(
+  breakdown: { label: string; score: number; weight: number }[] | null,
+): string | null {
+  if (!MOCK_UNREADY) return null;
+  const rows = (breakdown ?? []).filter((row) => row.weight > 0);
+  if (rows.length < 2) return null;
+  const sorted = [...rows].sort((a, b) => b.score - a.score);
+  const best = sorted[0];
+  const worst = sorted[sorted.length - 1];
+  return `**${best.label}**이 가장 높고 **${worst.label}**은 조금 아쉬워요`;
+}
+
 // ── 예산 세트 (s6_bundle.json) ───────────────────────────────────────────
 
 const BUDGET = s6Bundle.query.budgetTotal;
