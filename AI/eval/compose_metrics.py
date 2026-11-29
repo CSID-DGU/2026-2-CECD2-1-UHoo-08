@@ -602,23 +602,31 @@ def to_markdown(
     else:
         센 = Counter(판정.status for _, 판정 in 못_쓴)
         줄 += [", ".join(f"{상태} {수}개" for 상태, 수 in 센.most_common()) + ".", ""]
+        # 반복 실행에서 같은 일이 되풀이되면 한 줄로 적고 횟수를 붙인다.
         # 답 전체가 오지 않은 호출은 카드마다 적지 않고 호출 하나로 적는다
-        통째 = [t for t in 모든_실행 if t.error or not isinstance(t.answer, dict)]
-        for t in 통째[:쓰이지_못한_예시_수]:
+        통째: Counter = Counter()
+        for t in 모든_실행:
             if t.error:
                 사유 = f"{FAILED}. {t.error}"
             elif t.answer is None:
                 사유 = f"{BAD_FORMAT}. 답을 JSON 으로 읽지 못했다"
-            else:
+            elif not isinstance(t.answer, dict):
                 사유 = f"{BAD_FORMAT}. 답: {str(t.answer)[:80]!r}"
-            줄.append(f"- **{t.case['id']}** 카드 {len(t.case['input']['cards'])}개: {사유}")
-        낱개 = [판정 for _, 판정 in 못_쓴 if 판정.status not in (FAILED, BAD_FORMAT)]
-        for 판정 in 낱개[:쓰이지_못한_예시_수]:
+            else:
+                continue
+            통째[f"**{t.case['id']}** 카드 {len(t.case['input']['cards'])}개: {사유}"] += 1
+        낱개: Counter = Counter()
+        for _, 판정 in 못_쓴:
+            if 판정.status in (FAILED, BAD_FORMAT):
+                continue
             내용 = f". “{판정.sentence}” ({len(판정.sentence)}자)" if 판정.sentence else ""
-            줄.append(f"- **{판정.case_id}** {판정.name}: {판정.status}{내용}")
+            낱개[f"**{판정.case_id}** {판정.name}: {판정.status}{내용}"] += 1
+        for 목록 in (통째, 낱개):
+            for 글, 횟수 in list(목록.items())[:쓰이지_못한_예시_수]:
+                줄.append(f"- {글} ({len(runs)}번 중 {횟수}번)")
         넘침 = max(0, len(통째) - 쓰이지_못한_예시_수) + max(0, len(낱개) - 쓰이지_못한_예시_수)
         if 넘침:
-            줄.append(f"- (그 밖의 {넘침}개는 싣지 않았다)")
+            줄.append(f"- (그 밖의 {넘침}가지는 싣지 않았다)")
 
     for 제목_글, 종류들 in (("사실 검사에서 걸린 문장", FACT_KINDS), ("점수 숫자를 그대로 쓴 문장", (SCORE_NUMBER,))):
         걸린: dict[tuple, dict] = {}

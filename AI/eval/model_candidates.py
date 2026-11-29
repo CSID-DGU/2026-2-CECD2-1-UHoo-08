@@ -41,10 +41,13 @@ class Candidate:
     # 주소와 키를 따로 줘야 하면 그 값을 가진 설정 이름. 비우면 모델을 보고 정한 기본값을 쓴다
     base_url_from: str = ""
     api_key_from: str = ""
+    # 답의 스키마를 넘기지 않는 역할에서 JSON 으로만 답하게 하는 방법. 비우면 json_mode 와 같다
+    json_mode_without_schema: str = ""
 
-    def describe(self) -> str:
-        """리포트 머리말에 적을 한 줄."""
-        return f"temperature {self.temperature}, 생각 기능 {self.thinking}, JSON 응답 {self.json_mode}"
+    def describe(self, schema: bool = True) -> str:
+        """리포트 머리말에 적을 한 줄. 답의 스키마를 넘기지 않는 역할이면 schema 를 False 로 준다."""
+        json_mode = self.json_mode if schema else (self.json_mode_without_schema or self.json_mode)
+        return f"temperature {self.temperature}, 생각 기능 {self.thinking}, JSON 응답 {json_mode}"
 
 
 # 지금 서비스가 쓰는 모델. 다른 후보는 이 모델과 견준다
@@ -62,9 +65,11 @@ _후보들 = (
               temperature="그대로 보냄", thinking="끔", json_mode="API 옵션",
               base_url_from="QWEN_GATEWAY_BASE_URL", api_key_from="QWEN_GATEWAY_API_KEY"),
     Candidate("claude-haiku-5-5", "Anthropic API",
-              temperature="보내지 않음 (받지 않는 모델)", thinking="끔", json_mode="스키마로 강제 (구조화 출력)"),
+              temperature="보내지 않음 (받지 않는 모델)", thinking="끔", json_mode="스키마로 강제 (구조화 출력)",
+              json_mode_without_schema="프롬프트로만 지킴 (강제하는 옵션 없음)"),
     Candidate("claude-sonnet-5-5", "Anthropic API",
-              temperature="보내지 않음 (받지 않는 모델)", thinking="끔", json_mode="스키마로 강제 (구조화 출력)"),
+              temperature="보내지 않음 (받지 않는 모델)", thinking="끔", json_mode="스키마로 강제 (구조화 출력)",
+              json_mode_without_schema="프롬프트로만 지킴 (강제하는 옵션 없음)"),
     Candidate("gemini-3.5-flash-lite", "Vertex AI",
               temperature="보내지 않음 (기본값 권장)", thinking="가장 낮은 단계 (MINIMAL)", json_mode="API 옵션"),
     Candidate("gemini-3.8-flash", "Vertex AI",

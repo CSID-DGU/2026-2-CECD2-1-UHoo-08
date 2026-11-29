@@ -169,6 +169,7 @@ python -m eval.run_ad_audit sample --out ~/ad_audit_2.jsonl --exclude ~/ad_audit
 eval/reports/experiments/
   a_router/      시나리오 결정 (Normalize → Router)
   b_normalize/   Normalize 모델 비교. 모델 하나가 조건 하나다
+  b_compose/     Compose 모델 비교. 모델 하나가 조건 하나다
 ```
 
 모델 비교에서 연습용 문제로 한 번씩 돌려 본 결과(훑어보기)는 `<모델>_dev_<YYYYMMDD>.md` 로 쓴다.
@@ -215,3 +216,15 @@ python -m eval.make_compose_cases --only scenario-g-0004 --out -    # 한 건만
 | `input.conditions`, `input.cards` | LLM 에 그대로 보내는 입력 |
 | `input` 의 나머지 | 사람이 읽을 맥락. 어느 문제인지, 질의 요약, 채점에 쓴 프로필 |
 | `expected.evidence` | 문장이 사실인지 견줄 근거. 카드의 상품마다 점수 항목과 상품 정보 |
+
+모델 비교는 이 묶음으로 돈다. DB 와 추천 경로는 쓰지 않고, 서비스와 같은 프롬프트와 제한 시간으로 모델만 부른다.
+
+```bash
+python -m eval.run_compose_eval --model claude-haiku-5-5 --split dev --runs 1    # 연습용으로 한 번
+python -m eval.run_compose_eval --model claude-haiku-5-5 --dump haiku.json \
+    --out eval/reports/experiments/b_compose/claude-haiku-5-5_<날짜>.md           # 시험용 3번, 실행 결과도 남긴다
+python -m eval.run_compose_eval --load haiku.json --out ...                      # 모델을 부르지 않고 다시 채점만
+```
+
+카드마다 LLM 문장이 실제로 쓰였는지, 쓰인 문장에 근거와 다른 가격, 수치, 성분이 있는지, 시간과 비용을
+잰다(`eval/compose_metrics.py`). 측정 규칙은 연습용(dev)을 보고만 고치고, 리포트 수치는 시험용(test)으로 낸다.
