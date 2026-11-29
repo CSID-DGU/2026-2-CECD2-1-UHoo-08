@@ -60,17 +60,17 @@ export function RoutineCheckPage() {
 
   return (
     <AppLayout>
-      <section className="min-h-screen bg-white px-5 pb-36 pt-10 text-slate-800">
+      <section className="min-h-screen bg-white px-5 pb-36 pt-10 text-gray-500">
         <PageHeader title="내 루틴 점검" onBack={() => navigate(-1)} />
 
         {state === "loading" && (
-          <p role="status" className="mt-16 text-center text-caption text-slate-500">
+          <p role="status" className="mt-16 text-center text-caption text-gray-400">
             루틴을 점검하고 있어요
           </p>
         )}
         {state === "error" && (
           <div role="alert" className="mt-16 text-center">
-            <p className="text-body2 text-slate-500">점검 결과를 불러오지 못했어요.</p>
+            <p className="text-body2 text-gray-400">점검 결과를 불러오지 못했어요.</p>
             <button
               type="button"
               onClick={() => {
@@ -85,9 +85,9 @@ export function RoutineCheckPage() {
         )}
 
         {state === "ready" && routine && !routine.checked && (
-          <div className="mt-10 rounded-2xl bg-slate-50 px-5 py-8 text-center">
-            <p className="text-body2 font-semibold text-slate-700">아직 점검 전이에요</p>
-            <p className="mt-1 text-[11px] leading-5 text-slate-500">
+          <div className="mt-10 rounded-2xl bg-gray-100 px-5 py-8 text-center">
+            <p className="text-body2 font-semibold text-gray-500">아직 점검 전이에요</p>
+            <p className="mt-1 text-[11px] leading-5 text-gray-400">
               {routine.productCount
                 ? "쓰시는 제품끼리 같이 써도 되는지 하루 한 번 점검해요. 조금 뒤에 다시 봐주세요."
                 : "쓰고 있는 제품을 등록하면 같이 써도 되는지 점검해 드려요."}
@@ -109,7 +109,7 @@ export function RoutineCheckPage() {
             <h2 className="mt-6 text-xl font-bold">
               쓰시는 제품 {routine.productCount}개를 짝지어 봤어요
             </h2>
-            <p className="mt-1 text-caption text-slate-500">성분표가 있는 제품끼리만 비교해요</p>
+            <p className="mt-1 text-caption text-gray-400">성분표가 있는 제품끼리만 비교해요</p>
 
             <div className="mt-4 grid grid-cols-3 gap-2">
               {[
@@ -168,7 +168,7 @@ export function RoutineCheckPage() {
             )}
 
             {routine.uncomparedCount > 0 && (
-              <p className="mt-4 text-[11px] text-slate-400">
+              <p className="mt-4 text-[11px] text-gray-300">
                 성분 정보가 없어 {routine.uncomparedCount}개는 비교하지 못했어요
               </p>
             )}
@@ -192,7 +192,7 @@ function PairCard({
   const level = COMPAT_LEVEL[pair.level];
   const avoid = pair.level === "AVOID";
   return (
-    <div className={`rounded-xl border p-3.5 ${avoid ? "border-danger-200" : "border-slate-200"}`}>
+    <div className={`rounded-xl border p-3.5 ${avoid ? "border-danger-200" : "border-gray-200"}`}>
       <div className="flex items-start justify-between gap-2">
         <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-caption font-semibold">
           <span>{pair.a.name}</span>
@@ -209,7 +209,7 @@ function PairCard({
           {pair.title || level.label}
         </span>
       </div>
-      {pair.reason && <p className="mt-1 text-[11px] leading-5 text-slate-500">{pair.reason}</p>}
+      {pair.reason && <p className="mt-1 text-[11px] leading-5 text-gray-400">{pair.reason}</p>}
 
       {replacement && replacement.items.length > 0 && (
         <div className="mt-3 border-t border-dashed border-danger-200 pt-3">
@@ -217,21 +217,22 @@ function PairCard({
             {replacement.replaceTarget.name} 대신 이런 건 어때요?
           </p>
           {replacement.message && (
-            <p className="mt-0.5 text-[11px] leading-5 text-slate-500">{replacement.message}</p>
+            <p className="mt-0.5 text-[11px] leading-5 text-gray-400">{replacement.message}</p>
           )}
-          <ul className="mt-2 grid gap-2">
+          <ul className="mt-1 divide-y divide-gray-100">
             {replacement.items.map((item) => (
               <li key={item.productId}>
                 <button
                   type="button"
                   onClick={() => onOpenProduct(item.productId)}
-                  className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-2.5 text-left"
+                  className="flex w-full items-center gap-3 py-2.5 text-left"
                 >
                   <ProductThumbnail className="h-12 w-12 shrink-0 rounded-lg bg-surface-tint" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-caption font-semibold">{item.name}</span>
-                    <span className="block truncate text-[11px] text-slate-500">
-                      {[item.brand, won(item.price)].filter(Boolean).join(" · ")}
+                    <span className="flex gap-2 text-[11px] text-gray-400">
+                      <span className="truncate">{item.brand}</span>
+                      {won(item.price) && <span className="shrink-0 tabular-nums">{won(item.price)}</span>}
                     </span>
                     {item.badge && (
                       <span className="mt-1 inline-block rounded-md bg-ok-50 px-1.5 py-0.5 text-[10px] font-semibold text-ok-700">

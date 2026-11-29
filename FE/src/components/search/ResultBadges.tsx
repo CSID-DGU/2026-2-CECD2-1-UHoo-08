@@ -30,7 +30,7 @@ export function ResultBadges({
       {shown.map((badge) => (
         <li
           key={`${badge.type}-${badge.text}`}
-          className={`max-w-full truncate rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${STYLE[badge.type] ?? "bg-slate-100 text-slate-600"}`}
+          className={`max-w-full truncate rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${STYLE[badge.type] ?? "bg-gray-100 text-gray-400"}`}
         >
           {badge.text}
         </li>

@@ -70,17 +70,17 @@ export function CompatibilityPage() {
 
   return (
     <AppLayout>
-      <section className="min-h-screen bg-white px-5 pb-32 pt-10 text-slate-800">
+      <section className="min-h-screen bg-white px-5 pb-32 pt-10 text-gray-500">
         <PageHeader title="함께 쓰기 주의" onBack={() => navigate(-1)} />
 
         {state === "loading" && (
-          <p role="status" className="mt-16 text-center text-caption text-slate-500">
+          <p role="status" className="mt-16 text-center text-caption text-gray-400">
             함께 써도 되는지 확인하고 있어요
           </p>
         )}
         {state === "error" && (
           <div role="alert" className="mt-16 text-center">
-            <p className="text-body2 text-slate-500">결과를 불러오지 못했어요.</p>
+            <p className="text-body2 text-gray-400">결과를 불러오지 못했어요.</p>
             <button
               type="button"
               onClick={() => {
@@ -94,7 +94,7 @@ export function CompatibilityPage() {
           </div>
         )}
         {state === "ready" && !pairs.length && (
-          <p className="mt-16 text-center text-body2 text-slate-500">
+          <p className="mt-16 text-center text-body2 text-gray-400">
             지금 쓰시는 제품과 겹치는 성분이 없어요.
           </p>
         )}
@@ -106,7 +106,7 @@ export function CompatibilityPage() {
             return (
               <article
                 key={`${pair.userProductId}-${pair.ingredientA}-${pair.ingredientB}`}
-                className={index > 0 ? "mt-8 border-t border-slate-100 pt-8" : "mt-6"}
+                className={index > 0 ? "mt-8 border-t border-gray-100 pt-8" : "mt-6"}
               >
                 <span
                   className={`rounded-md px-2 py-1 text-[11px] font-semibold ${level.tone}`}
@@ -117,7 +117,7 @@ export function CompatibilityPage() {
 
                 <div className="mt-4 flex items-stretch gap-2">
                   <div className="flex-1 rounded-xl bg-surface-tint px-2 py-4 text-center">
-                    <p className="truncate text-[11px] text-slate-500">{productName ?? "이 제품"}</p>
+                    <p className="truncate text-[11px] text-gray-400">{productName ?? "이 제품"}</p>
                     <p className="mt-1 text-body2 font-semibold">{pair.ingredientA}</p>
                   </div>
                   <span
@@ -127,12 +127,12 @@ export function CompatibilityPage() {
                     <X className="h-4 w-4" />
                   </span>
                   <div className="flex-1 rounded-xl bg-surface-tint px-2 py-4 text-center">
-                    <p className="truncate text-[11px] text-slate-500">{pair.userProductName}</p>
+                    <p className="truncate text-[11px] text-gray-400">{pair.userProductName}</p>
                     <p className="mt-1 text-body2 font-semibold">{pair.ingredientB}</p>
                   </div>
                 </div>
 
-                <p className="mt-4 text-caption leading-6 text-slate-600">{pair.reason}</p>
+                <p className="mt-4 text-caption leading-6 text-gray-400">{pair.reason}</p>
 
                 {pair.schedule && (pair.schedule.morning || pair.schedule.evening) && (
                   <>
@@ -147,7 +147,7 @@ export function CompatibilityPage() {
                   </>
                 )}
                 {pair.schedule?.tip && !pair.schedule.morning && !pair.schedule.evening && (
-                  <p className="mt-3 text-[11px] leading-5 text-slate-500">{pair.schedule.tip}</p>
+                  <p className="mt-3 text-[11px] leading-5 text-gray-400">{pair.schedule.tip}</p>
                 )}
               </article>
             );
@@ -155,14 +155,14 @@ export function CompatibilityPage() {
 
         {state === "ready" && pairs.length > 0 && (
           <>
-            <h2 className="mt-8 border-t border-slate-100 pt-6 text-body2 font-semibold">판단 근거</h2>
+            <h2 className="mt-8 border-t border-gray-100 pt-6 text-body2 font-semibold">판단 근거</h2>
             <div className="mt-2 rounded-xl bg-primary-50 p-4">
               {value?.basis.map((line) => (
-                <p key={line} className="text-[11px] leading-5 text-slate-600">
+                <p key={line} className="text-[11px] leading-5 text-gray-400">
                   {line}
                 </p>
               ))}
-              <p className="mt-1 text-[11px] leading-5 text-slate-500">
+              <p className="mt-1 text-[11px] leading-5 text-gray-400">
                 피부 반응은 사람마다 달라요. 참고로만 봐주세요.
               </p>
             </div>
@@ -178,7 +178,7 @@ export function CompatibilityPage() {
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className="h-14 rounded-xl border border-slate-200 text-body2 text-slate-700"
+            className="h-14 rounded-xl border border-gray-200 text-body2 text-gray-500"
           >
             그래도 살게요
           </button>

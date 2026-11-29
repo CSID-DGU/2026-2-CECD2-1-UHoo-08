@@ -192,7 +192,7 @@ function SummarySection({ summary }: { summary: EnvironmentSummary }) {
   return <section className="mt-5" aria-labelledby="environment-summary-title">
     <h2 id="environment-summary-title" className="text-sm font-semibold text-gray-500">최근 4주 정리</h2>
     <p className="mt-0.5 text-[11px] text-gray-300">{summary.periodStart.slice(5).replace("-", ".")} ~ {summary.periodEnd.slice(5).replace("-", ".")} · 기록 {summary.dayCount}일</p>
-    <div className="mt-2"><EnvStatTiles stats={summary.stats} tone="soft" /></div>
+    <div className="mt-2"><EnvStatTiles stats={summary.stats} variant="tiles" /></div>
     {summary.seasonChange && <div className="mt-3 rounded-xl bg-warn-50 p-3">
       <p className="text-xs font-semibold text-warn-700">{summary.seasonChange.title}</p>
       <p className="mt-1 text-[11px] leading-5 text-warn-700">{summary.seasonChange.message}</p>

@@ -12,18 +12,21 @@ import { won } from "../../lib/format";
  */
 export function ValueProductRow({
   item,
+  priority = false,
   feedbackSent = false,
   onOpen,
   onFeedback,
 }: {
   item: ResultItem;
+  /** 목록 첫 카드면 이미지를 먼저 받는다(화면 첫 그림) */
+  priority?: boolean;
   feedbackSent?: boolean;
   onOpen: () => void;
   onFeedback?: (liked: boolean) => void;
 }) {
   const score = item.totalScore;
   return (
-    <article className="rounded-2xl border border-slate-100 bg-white p-3">
+    <article className="rounded-2xl border border-gray-100 bg-white p-3">
       <button
         type="button"
         onClick={onOpen}
@@ -32,23 +35,23 @@ export function ValueProductRow({
       >
         <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-tint">
           {item.imageUrl ? (
-            <img src={item.imageUrl} alt="" loading="lazy" className="h-full w-full object-contain p-1.5" />
+            <img src={item.imageUrl} alt="" loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} className="h-full w-full object-contain p-1.5" />
           ) : (
             <ProductThumbnail className="h-full w-full bg-surface-tint [&>div]:scale-[0.7]" />
           )}
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <p className="line-clamp-2 text-[13px] font-semibold leading-5 text-slate-800">{item.name}</p>
+            <p className="line-clamp-2 text-[13px] font-semibold leading-5 text-gray-500">{item.name}</p>
             {score != null && (
               <span className="shrink-0 rounded-md bg-primary-50 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-primary-600">
                 {Math.round(score)}%
               </span>
             )}
           </div>
-          <p className="truncate text-[11px] text-slate-500">{item.brand}</p>
-          <p className="mt-1 text-sm font-semibold tabular-nums text-slate-800">
-            {won(item.price) ?? <span className="text-xs font-normal text-slate-500">가격 정보 없음</span>}
+          <p className="truncate text-[11px] text-gray-400">{item.brand}</p>
+          <p className="mt-1 text-sm font-semibold tabular-nums text-gray-500">
+            {won(item.price) ?? <span className="text-xs font-normal text-gray-400">가격 정보 없음</span>}
           </p>
           <ResultBadges badges={item.badges} className="mt-1.5" />
         </div>

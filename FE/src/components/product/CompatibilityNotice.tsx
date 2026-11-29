@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Clock } from "lucide-react";
 import { getProductCompatibility, type ProductCompatibility } from "../../api/homeApi";
+import { josa } from "../../lib/format";
 
 /**
  * 이 제품을 지금 쓰는 보유 제품과 같이 써도 되는지.
@@ -45,7 +46,7 @@ export function CompatibilityNotice({ productId }: { productId: string }) {
             {value.bannerText ?? (avoid ? "쓰는 제품과 같이 쓰지 마세요" : "쓰는 제품과 시간을 나눠 쓰세요")}
           </h2>
           <p className={`mt-1 text-[11px] leading-5 ${avoid ? "text-danger-700" : "text-warn-700"}`}>
-            {first.userProductName}과 함께 쓰면 {first.title}
+            {first.userProductName}{josa(first.userProductName, "과", "와")} 함께 쓰면 {first.title}
             {value.pairs.length > 1 && ` 외 ${value.pairs.length - 1}건`}
           </p>
         </div>

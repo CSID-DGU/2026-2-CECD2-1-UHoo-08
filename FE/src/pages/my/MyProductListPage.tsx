@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, ChevronLeft, Plus, Trash2 } from "lucide-react";
 import {
   deleteUserProduct,
   getAllUserProducts,
@@ -202,8 +202,8 @@ export function MyProductListPage() {
             <p className="min-w-0 flex-1 text-caption font-semibold text-danger-700">
               {value.conflictSummary.text ?? `같이 쓰면 안 되는 조합이 ${value.conflictSummary.avoidCount}쌍 있어요`}
             </p>
-            <span className="flex shrink-0 items-center text-[11px] font-semibold text-primary-600">
-              루틴 점검 <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+            <span className="shrink-0 text-[11px] font-semibold text-primary-600">
+              루틴 점검
             </span>
           </button>
         )}
@@ -286,7 +286,7 @@ export function MyProductListPage() {
                           {item.replaceText}
                         </span>
                         <span className="tabular-nums text-gray-300">
-                          {Math.round(Math.min(100, Math.max(0, item.replaceProgress)))}%
+                          교체 시기까지 {Math.round(Math.min(100, Math.max(0, item.replaceProgress)))}%
                         </span>
                       </div>
                       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100">

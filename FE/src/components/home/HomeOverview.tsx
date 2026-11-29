@@ -231,13 +231,13 @@ function EnvironmentCard({
           <h2 id="home-environment" className="text-sm font-semibold text-primary-600">
             요즘 지내는 환경
           </h2>
-          <p className="mt-0.5 text-[11px] text-gray-300">
-            {summary ? `${summary.regionName} · 최근 4주 누적` : "최근 4주 누적"}
+          <p className="mt-0.5 flex gap-2 text-[11px] text-gray-300">
+            {summary && <span>{summary.regionName}</span>}
+            <span>최근 4주 누적</span>
+            <span>매일 1회 갱신</span>
           </p>
         </div>
-        <span className="flex items-center gap-0.5 rounded-md bg-primary-50 px-2 py-1 text-[11px] text-primary-600">
-          매일 1회 갱신 <ChevronRight aria-hidden="true" className="h-3 w-3" />
-        </span>
+        <ChevronRight aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-gray-300" />
       </button>
 
       {value === null ? (
@@ -250,7 +250,7 @@ function EnvironmentCard({
           onClick={onOpen}
           className="mt-3 flex w-full items-center justify-between rounded-xl bg-surface-tint p-3 text-left text-[11px] text-primary-700"
         >
-          지역을 설정하면 최근 4주 환경과 필요한 제품을 정리해 드려요
+          지역을 설정하고 4주 환경 보기
           <ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
         </button>
       ) : value === "error" ? (
@@ -288,9 +288,9 @@ function EnvironmentCard({
                   <button
                     type="button"
                     onClick={onRecommend}
-                    className="flex shrink-0 items-center gap-0.5 py-1 text-[11px] font-semibold text-primary-600"
+                    className="min-h-8 shrink-0 text-[11px] font-semibold text-primary-600"
                   >
-                    채울 제품 보기 <ChevronRight aria-hidden="true" className="h-3 w-3" />
+                    채울 제품 보기
                   </button>
                 ) : (
                   <span className="shrink-0 text-[11px] text-ok-700">다 채우고 있어요</span>
@@ -338,8 +338,12 @@ function RoutineSummary({ routine, onOpen }: { routine: RoutineCheck; onOpen: ()
             </span>
             <span className="block truncate text-[11px] text-gray-400">
               {COMPAT_LEVEL[worst.level].label}
-              {routine.replacement?.items.length ? " · 대신 쓸 제품을 골라뒀어요" : ""}
             </span>
+            {routine.replacement?.items.length ? (
+              <span className="block truncate text-[11px] font-semibold text-primary-600">
+                대신 쓸 제품을 골라뒀어요
+              </span>
+            ) : null}
           </span>
           <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-gray-300" />
         </button>

@@ -1,4 +1,8 @@
-﻿@import "tailwindcss";
+﻿/* Hallmark · checked: 2026-11-30 · genre: modern-minimal (inferred) · scope: app
+ * floor: 0 FAIL · fixed: 15 (63 x9, 4 x3, 28a, finish review x2) · tokens: slate → project gray in this work's files (74)
+ * notes: .matching-* gap 5px (24b) and border + shadow (F24), search area slate palette and a long label (49) are older code, left as found
+ * built: the project · redesign: polish · v2.0.0 */
+@import "tailwindcss";
 
 @font-face {
   font-family: "Lora";

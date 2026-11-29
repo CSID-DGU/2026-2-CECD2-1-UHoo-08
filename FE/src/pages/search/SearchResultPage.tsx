@@ -1310,10 +1310,11 @@ function SearchResultContent() {
                     )}
                     {result?.summary?.valueSeeking ? (
                       <div className="mt-3 grid gap-2">
-                        {items.map((item) => (
+                        {items.map((item, index) => (
                           <ValueProductRow
                             key={item.productId}
                             item={item}
+                            priority={index === 0}
                             feedbackSent={Boolean(feedback.sent[item.productId])}
                             onFeedback={
                               mockResult
@@ -1655,10 +1656,10 @@ function ExcludedNotice({
         <ul className="mt-2 grid gap-1.5 border-t border-slate-200 pt-2">
           {list.map((item) => (
             <li key={item.productId}>
-              <span className="font-semibold text-slate-700">
+              <span className="block font-semibold text-slate-700">
                 {item.name ?? "이름 없는 제품"}
-              </span>{" "}
-              · {item.detail || item.reason}
+              </span>
+              <span className="block">{item.detail || item.reason}</span>
             </li>
           ))}
         </ul>

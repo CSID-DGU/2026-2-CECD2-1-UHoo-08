@@ -17,14 +17,14 @@ export function FeedbackButtons({
   className?: string;
 }) {
   return (
-    <div className={`flex min-h-8 items-center justify-between gap-1 text-[11px] text-slate-500 ${className}`}>
+    <div className={`flex min-h-8 items-center justify-between gap-1 text-[11px] text-gray-400 ${className}`}>
       <span>{sent ? "의견을 보냈어요" : "이 추천 어때요?"}</span>
       <span className="flex">
         <button
           type="button"
           onClick={() => onFeedback(true)}
           aria-label={`${name} 좋아요`}
-          className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-50"
+          className="grid h-8 w-8 place-items-center rounded-lg hover:bg-gray-100"
         >
           <ThumbsUp aria-hidden="true" className="h-4 w-4" />
         </button>
@@ -32,7 +32,7 @@ export function FeedbackButtons({
           type="button"
           onClick={() => onFeedback(false)}
           aria-label={`${name} 별로예요`}
-          className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-50"
+          className="grid h-8 w-8 place-items-center rounded-lg hover:bg-gray-100"
         >
           <ThumbsDown aria-hidden="true" className="h-4 w-4" />
         </button>

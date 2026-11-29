@@ -58,18 +58,18 @@ export function EnvironmentRecommendPage() {
 
   return (
     <AppLayout>
-      <section className="min-h-screen bg-white px-5 pb-36 pt-10 text-slate-800">
+      <section className="min-h-screen bg-white px-5 pb-36 pt-10 text-gray-500">
         <PageHeader title="환경 기반 추천" onBack={() => navigate(-1)} />
 
         {state === "loading" && (
-          <p role="status" className="mt-16 text-center text-caption text-slate-500">
+          <p role="status" className="mt-16 text-center text-caption text-gray-400">
             환경에 맞는 제품을 불러오고 있어요
           </p>
         )}
 
         {state === "error" && (
           <div role="alert" className="mt-16 text-center">
-            <p className="text-body2 text-slate-500">추천을 불러오지 못했어요.</p>
+            <p className="text-body2 text-gray-400">추천을 불러오지 못했어요.</p>
             <button
               type="button"
               onClick={() => {
@@ -86,7 +86,7 @@ export function EnvironmentRecommendPage() {
         {state === "no-region" && (
           <div className="mt-8 rounded-2xl border border-primary-200 bg-surface-tint p-4">
             <p className="text-sm font-semibold text-primary-900">지역을 먼저 설정해 주세요</p>
-            <p className="mt-1 text-xs leading-5 text-slate-600">
+            <p className="mt-1 text-xs leading-5 text-gray-400">
               지역을 알려주시면 최근 4주 환경을 보고 지금 루틴에 비어 있는 제품을 골라드려요.
             </p>
             <button
@@ -106,14 +106,14 @@ export function EnvironmentRecommendPage() {
                 최근 4주 환경을 근거로 골랐어요
               </p>
               <div className="mt-3">
-                <EnvStatTiles stats={summary?.stats ?? null} tone="white" />
+                <EnvStatTiles stats={summary?.stats ?? null} />
               </div>
             </div>
 
             {reco?.state === "NOT_READY" && (
-              <div className="mt-6 rounded-xl bg-slate-50 px-4 py-6 text-center">
-                <p className="text-body2 font-semibold text-slate-700">아직 분석 전이에요</p>
-                <p className="mt-1 text-[11px] text-slate-500">
+              <div className="mt-6 rounded-xl bg-gray-100 px-4 py-6 text-center">
+                <p className="text-body2 font-semibold text-gray-500">아직 분석 전이에요</p>
+                <p className="mt-1 text-[11px] text-gray-400">
                   환경에 맞는 제품은 하루 한 번 정리돼요. 내일 다시 확인해 주세요.
                 </p>
               </div>
@@ -125,11 +125,13 @@ export function EnvironmentRecommendPage() {
                   <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
                   지금 쓰는 제품으로 다 채우고 있어요
                 </p>
-                <ul className="mt-2 grid gap-1 text-[11px] text-slate-600">
+                <ul className="mt-2 grid gap-1 text-[11px] text-gray-400">
                   {covered.map((condition) => (
                     <li key={condition.key}>
-                      {condition.label}
-                      {condition.coveredBy && ` · ${condition.coveredBy}`}
+                      <span className="font-semibold">{condition.label}</span>
+                      {condition.coveredBy && (
+                        <span className="block text-gray-400">{condition.coveredBy}로 채우고 있어요</span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -153,14 +155,14 @@ export function EnvironmentRecommendPage() {
                   {covered.map((condition) => (
                     <span
                       key={condition.key}
-                      className="rounded-lg bg-slate-100 px-2.5 py-1 text-caption text-slate-400 line-through"
+                      className="rounded-lg bg-gray-100 px-2.5 py-1 text-caption text-gray-300 line-through"
                     >
                       {condition.label}
                     </span>
                   ))}
                 </div>
                 {covered.length > 0 && (
-                  <p className="mt-2 text-[11px] leading-5 text-slate-500">
+                  <p className="mt-2 text-[11px] leading-5 text-gray-400">
                     {covered
                       .map((condition) =>
                         condition.coveredBy
@@ -174,7 +176,7 @@ export function EnvironmentRecommendPage() {
 
                 <div className="mt-5 flex items-end justify-between">
                   <h2 className="text-body2 font-semibold">환경과 피부를 같이 본 순서예요</h2>
-                  <span className="text-xs text-slate-500">총 {items.length}개 결과</span>
+                  <span className="text-xs text-gray-400">총 {items.length}개 결과</span>
                 </div>
                 {items.length ? (
                   <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5">
@@ -203,14 +205,14 @@ export function EnvironmentRecommendPage() {
                     ))}
                   </div>
                 ) : (
-                  <p className="mt-4 rounded-xl bg-slate-50 px-4 py-6 text-center text-[11px] text-slate-500">
+                  <p className="mt-4 rounded-xl bg-gray-100 px-4 py-6 text-center text-[11px] text-gray-400">
                     조건에 맞는 제품을 아직 찾지 못했어요.
                   </p>
                 )}
               </>
             )}
 
-            <p className="mt-8 text-center text-[11px] text-slate-400">
+            <p className="mt-8 text-center text-[11px] text-gray-300">
               환경 데이터는 기상청·에어코리아 공개 자료예요
             </p>
           </>

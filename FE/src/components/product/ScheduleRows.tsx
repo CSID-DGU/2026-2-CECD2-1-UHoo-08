@@ -10,7 +10,7 @@ export function ScheduleRows({
   tip?: string | null;
 }) {
   return (
-    <div className="rounded-xl border border-slate-200 p-3">
+    <div className="rounded-xl border border-gray-200 p-3">
       {[
         { label: "아침", items: morning, tone: "bg-primary-50 text-primary-700" },
         { label: "저녁", items: evening, tone: "bg-primary-600 text-white" },
@@ -22,17 +22,17 @@ export function ScheduleRows({
           <div className="flex flex-wrap gap-1.5">
             {row.items.length ? (
               row.items.map((name) => (
-                <span key={name} className="rounded-lg border border-slate-200 px-2 py-1 text-[11px]">
+                <span key={name} className="rounded-lg border border-gray-200 px-2 py-1 text-[11px]">
                   {name}
                 </span>
               ))
             ) : (
-              <span className="py-1 text-[11px] text-slate-400">없음</span>
+              <span className="py-1 text-[11px] text-gray-300">없음</span>
             )}
           </div>
         </div>
       ))}
-      {tip && <p className="mt-1 text-[11px] leading-5 text-slate-500">{tip}</p>}
+      {tip && <p className="mt-1 text-[11px] leading-5 text-gray-400">{tip}</p>}
     </div>
   );
 }
