@@ -9,14 +9,14 @@ import {
   type BundleSlotOptions,
 } from "../../api/recommendationQueryApi";
 import { ProductThumbnail } from "../common/ProductThumbnail";
+import { josa, won as formatWon } from "../../lib/format";
 
 type SlotOption = BundleSlotOptions["options"][number];
 
 // 병 모양 썸네일은 큰 칸용 크기라(76px) 이 화면의 56px 칸에 맞게 줄인다
 const THUMB = "h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-surface-tint [&>div]:scale-[0.65]";
 
-const won = (value: number | null | undefined) =>
-  value == null ? "가격 정보 없음" : `${value.toLocaleString("ko-KR")}원`;
+const won = (value: number | null | undefined) => formatWon(value, "가격 정보 없음");
 
 /** 50000 → "5만원". 만 원 단위가 아니면 그대로 적는다 */
 const budgetLabel = (value: number) =>
@@ -29,14 +29,11 @@ const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"];
 const circled = (index: number) => CIRCLED[index - 1] ?? `${index}.`;
 
 /** 받침이 있으면 "은", 없으면 "는" */
-const topicJosa = (word: string) => {
-  const code = word.charCodeAt(word.length - 1) - 0xac00;
-  return code >= 0 && code <= 11171 && code % 28 !== 0 ? "은" : "는";
-};
+const topicJosa = (word: string) => josa(word, "은", "는");
 
 /**
- * 조합 성격 설명. AI 가 성격 이름만 주므로(rules/bundle_pick.py) 이름으로 문장을 고른다.
- * 모르는 이름이면 설명 없이 이름만 보여준다.
+ * 조합 성격 설명. 서버가 description 을 주지 않던 예전 결과(필드 없음)에만 쓴다.
+ * 이름으로 문장을 고르고, 모르는 이름이면 설명 없이 이름만 보여준다.
  */
 function bundleDescription(label: string, slotCount: number): string | null {
   if (label === "균형형") return `${countWord(slotCount)} 단계 점수가 고르게 높아요`;
@@ -63,13 +60,13 @@ export function BundleResult({
   jobId,
   bundles,
   onChange,
-  onSaveAll,
+  onSave,
 }: {
   jobId: string;
   bundles: Bundle[];
   onChange: (bundle: Bundle) => void;
-  /** 조합의 제품을 찜 목록에 담는다. 담기 API 가 없어 찜으로 대신한다 */
-  onSaveAll?: (productIds: string[]) => Promise<void>;
+  /** 조합을 세트로 찜한다(POST /wishlists/sets). 없으면 버튼을 숨긴다 */
+  onSave?: (bundleIndex: number) => Promise<void>;
 }) {
   const [active, setActive] = useState(bundles[0]?.index ?? 1);
   const [editing, setEditing] = useState<BundleSlot | null>(null);
@@ -86,13 +83,17 @@ export function BundleResult({
   const budget = budgetOf(bundle);
   const over = bundle.remaining != null && bundle.remaining < 0;
   const allOver = bundles.every((b) => b.remaining != null && b.remaining < 0);
-  const description = bundleDescription(bundle.label, bundle.slots.length);
+  // 서버 설명을 먼저 쓴다. 칸을 바꿔 서버가 지운(null) 설명은 다시 만들지 않는다.
+  const description =
+    bundle.description !== undefined
+      ? bundle.description
+      : bundleDescription(bundle.label, bundle.slots.length);
 
   async function saveAll() {
-    if (!onSaveAll || saveState === "saving") return;
+    if (!onSave || saveState === "saving") return;
     setSaveState("saving");
     try {
-      await onSaveAll(bundle.slots.map((slot) => slot.productId));
+      await onSave(bundle.index);
       setSaveState("saved");
     } catch {
       setSaveState("failed");
@@ -213,7 +214,7 @@ export function BundleResult({
         </>
       )}
 
-      {onSaveAll && (
+      {onSave && (
         <div className="mt-5">
           <button
             type="button"
@@ -221,10 +222,10 @@ export function BundleResult({
             disabled={saveState === "saving" || saveState === "saved"}
             className="h-12 w-full rounded-xl bg-primary-600 text-body2 font-semibold text-white disabled:opacity-60"
           >
-            {saveState === "saving" ? "담는 중" : saveState === "saved" ? "찜 목록에 담았어요" : "이 조합 담기"}
+            {saveState === "saving" ? "담는 중" : saveState === "saved" ? "세트로 찜했어요" : "이 조합 담기"}
           </button>
           {saveState === "failed" && (
-            <p role="alert" className="mt-2 text-center text-[11px] text-red-700">
+            <p role="alert" className="mt-2 text-center text-[11px] text-danger-700">
               담지 못했어요. 다시 시도해주세요.
             </p>
           )}
@@ -241,6 +242,12 @@ export function BundleResult({
           onSwapped={(updated) => {
             onChange(updated);
             setEditing(null);
+            // 구성이 바뀌었으니 전에 찜한 표시는 지운다. 다시 담으면 바뀐 조합으로 찜한다.
+            setSaveStates((previous) => {
+              const next = { ...previous };
+              delete next[updated.index];
+              return next;
+            });
           }}
         />
       )}

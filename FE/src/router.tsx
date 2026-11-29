@@ -13,8 +13,11 @@ import { SearchEmptyPage } from "./pages/onboarding/SearchEmptyPage";
 import { OnboardingCompletePage } from "./pages/onboarding/OnboardingCompletePage";
 import { HomePage } from "./pages/home/HomePage";
 import { EnvironmentPage } from "./pages/home/EnvironmentPage";
+import { EnvironmentRecommendPage } from "./pages/home/EnvironmentRecommendPage";
 import { SearchResultPage } from "./pages/search/SearchResultPage";
 import { ProductDetailPage } from "./pages/product/ProductDetailPage";
+import { CompatibilityPage } from "./pages/product/CompatibilityPage";
+import { RoutineCheckPage } from "./pages/home/RoutineCheckPage";
 import { ProductRecognizePage } from "./pages/product/ProductRecognizePage";
 import { NotificationPage } from "./pages/notification/NotificationPage";
 import { NfcScanPage } from "./pages/recommendation/NfcScanPage";
@@ -57,9 +60,12 @@ export const router = createBrowserRouter([
       { path: "/onboarding/complete", element: <OnboardingCompletePage /> },
       { path: "/home", element: <HomePage /> },
       { path: "/environment", element: <EnvironmentPage /> },
+      { path: "/environment/recommend", element: <EnvironmentRecommendPage /> },
       { path: "/search", element: <SearchResultPage /> },
       { path: "/product/recognize", element: <ProductRecognizePage /> },
       { path: "/product/:productId", element: <ProductDetailPage /> },
+      { path: "/product/:productId/compatibility", element: <CompatibilityPage /> },
+      { path: "/routine-check", element: <RoutineCheckPage /> },
       { path: "/notifications", element: <NotificationPage /> },
       { path: "/my/products", element: <MyProductListPage /> },
       { path: "/my/products/new", element: <MyProductRegisterPage /> },

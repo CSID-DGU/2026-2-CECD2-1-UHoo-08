@@ -1,6 +1,10 @@
-import { Sparkles } from "lucide-react";
+import { Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { ResultItem } from "../../api/recommendationQueryApi";
 import { ProductThumbnail } from "../common/ProductThumbnail";
+import { BoldText } from "../common/BoldText";
+import { won as formatWon } from "../../lib/format";
+import { ScoreRadar } from "./ScoreRadar";
+import { mockItemSummary } from "../../mocks/unready";
 
 /** 총점에 붙이는 한 줄. 상품 기준 추천 보고서(matchLabel)와 같은 구간을 쓴다. */
 function scoreLabel(score: number) {
@@ -39,8 +43,7 @@ const BADGE_LABEL: Record<string, string> = {
   TREND: "요즘 인기",
 };
 
-const won = (value: number | null) =>
-  value == null ? "가격 정보 없음" : `${value.toLocaleString("ko-KR")}원`;
+const won = (value: number | null) => formatWon(value, "가격 정보 없음");
 
 /**
  * "이 제품 어때?"(S1_EVALUATE) 결과 보고서.
@@ -53,9 +56,14 @@ const won = (value: number | null) =>
 export function EvaluationReport({
   item,
   onOpen,
+  onFeedback,
+  feedbackSent = false,
 }: {
   item: ResultItem;
   onOpen: () => void;
+  /** 있으면 아래에 '이 추천, 어땠나요?'를 보여준다. 검색 결과의 피드백 시트를 그대로 연다 */
+  onFeedback?: (liked: boolean) => void;
+  feedbackSent?: boolean;
 }) {
   const total = item.totalScore;
   const weighted = (item.breakdown ?? []).filter((row) => row.weight > 0);
@@ -77,6 +85,7 @@ export function EvaluationReport({
     }))
     .filter((row) => row.max > 0);
   const badges = (item.badges ?? []).filter((badge) => badge.text);
+  const summary = item.summary || mockItemSummary(item.breakdown);
 
   return (
     <section className="mt-4" aria-label="추천 결과 보고서">
@@ -99,6 +108,18 @@ export function EvaluationReport({
       {rows.length > 0 && (
         <div className="mt-3 rounded-xl border border-slate-200 bg-white p-4">
           <h2 className="text-body2 font-semibold text-slate-800">이 점수는 이렇게 나왔어요</h2>
+          {summary && (
+            <p className="mt-1.5 text-caption leading-5 text-slate-600">
+              <BoldText text={summary} boldClassName="font-semibold text-primary-700" />
+            </p>
+          )}
+          {rows.length >= 3 && (
+            <div className="mt-3">
+              <ScoreRadar
+                rows={rows.map((row) => ({ key: row.key, label: row.label, ratio: row.max ? row.points / row.max : 0 }))}
+              />
+            </div>
+          )}
           <ul className="mt-3 grid gap-3">
             {rows.map((row) => (
               <li key={row.key}>
@@ -171,6 +192,31 @@ export function EvaluationReport({
           </div>
         )}
       </button>
+
+      {onFeedback && (
+        <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
+          <h2 className="text-body2 font-semibold text-slate-800">이 추천, 어땠나요?</h2>
+          <p className="mt-1 text-caption text-slate-500">
+            {feedbackSent ? "보내주신 의견은 다음 추천부터 반영돼요" : "알려주시면 다음 추천부터 반영해요"}
+          </p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onFeedback(true)}
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 text-caption text-slate-700"
+            >
+              <ThumbsUp aria-hidden="true" className="h-4 w-4" /> 좋아요
+            </button>
+            <button
+              type="button"
+              onClick={() => onFeedback(false)}
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 text-caption text-slate-700"
+            >
+              <ThumbsDown aria-hidden="true" className="h-4 w-4" /> 별로예요
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

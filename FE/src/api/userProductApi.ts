@@ -17,6 +17,9 @@ interface ApiResponse<T> {
 
 export type UserProductStatus = "USING" | "FINISHED" | "DISCARDED";
 
+/** REPLACE_NEED: 기한 지남 → 곧 교체 → 괜찮음 순(기본). RECENT: 최근 등록순 */
+export type UserProductSort = "REPLACE_NEED" | "RECENT";
+
 export interface UserProductItem {
   userProductId: string;
   productId: string;
@@ -54,9 +57,13 @@ function invalid(what: string): never {
   throw { success: false, error: { code: "INVALID_RESPONSE", message: what, status: 0 } };
 }
 
-export const getUserProducts = async (status: UserProductStatus | "ALL" = "USING", page = 1) => {
+export const getUserProducts = async (
+  status: UserProductStatus | "ALL" = "USING",
+  page = 1,
+  sort: UserProductSort = "REPLACE_NEED",
+) => {
   const response = await api.get<ApiResponse<UserProductList>>(
-    `/user-products?status=${status}&sort=REPLACE_NEED&page=${page}&size=${PAGE_SIZE}`,
+    `/user-products?status=${status}&sort=${sort}&page=${page}&size=${PAGE_SIZE}`,
   );
   if (!Array.isArray(response?.data?.items)) invalid("user-products items");
   return response;
@@ -69,14 +76,15 @@ export const getUserProducts = async (status: UserProductStatus | "ALL" = "USING
 export async function getAllUserProducts(
   status: UserProductStatus | "ALL",
   onFirstPage?: (list: UserProductList) => void,
+  sort: UserProductSort = "REPLACE_NEED",
 ): Promise<UserProductList> {
-  const first = await getUserProducts(status, 1);
+  const first = await getUserProducts(status, 1, sort);
   const total = first.meta?.total ?? first.data.items.length;
   const pages = Math.ceil(total / PAGE_SIZE);
   if (pages <= 1) return first.data;
   onFirstPage?.(first.data);
   const rest = await Promise.all(
-    Array.from({ length: pages - 1 }, (_, index) => getUserProducts(status, index + 2)),
+    Array.from({ length: pages - 1 }, (_, index) => getUserProducts(status, index + 2, sort)),
   );
   return { ...first.data, items: [first.data.items, ...rest.map((r) => r.data.items)].flat() };
 }

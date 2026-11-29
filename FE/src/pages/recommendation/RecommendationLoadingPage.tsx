@@ -1,6 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { getQueryStatus } from "../../api/recommendationQueryApi";
+import {
+  answerClarification,
+  apiErrorCode,
+  getQueryStatus,
+  type ClarifyField,
+} from "../../api/recommendationQueryApi";
+import { ClarifyForm } from "../../components/recommendation/ClarifyForm";
 import { forgetAnalysisJob, validateAnalysisStatus, withDeadline } from "../../lib/searchAnalysis";
 import { PageHeader } from "../../components/common/PageHeader";
 import { SearchField } from "../../components/common/SearchField";
@@ -24,6 +30,32 @@ export function RecommendationLoadingPage() {
   const [notice, setNotice] = useState("");
   const [pollAttempt, setPollAttempt] = useState(0);
   const [ended, setEnded] = useState(false);
+  // 되묻기. 검색 화면과 같은 답변 폼을 쓴다.
+  const [clarify, setClarify] = useState<{ message: string; fields: ClarifyField[] } | null>(null);
+  const [clarifySending, setClarifySending] = useState(false);
+  const [clarifyError, setClarifyError] = useState("");
+  // 답을 보낸 직후에는 서버가 잠깐 아직 되묻는 중으로 응답한다. 그동안은 무시하고 기다린다.
+  const answerGraceUntil = useRef(0);
+
+  async function sendClarification(answers: Parameters<typeof answerClarification>[1]) {
+    if (!jobId) return;
+    setClarifySending(true);
+    setClarifyError("");
+    try {
+      await answerClarification(jobId, answers);
+    } catch (error) {
+      if (apiErrorCode(error) !== "CLARIFY_NOT_REQUIRED") {
+        setClarifyError("답변을 보내지 못했어요. 다시 시도해주세요.");
+        setClarifySending(false);
+        return;
+      }
+    }
+    answerGraceUntil.current = Date.now() + 15_000;
+    setClarifySending(false);
+    setClarify(null);
+    setStep("답변을 반영해 다시 찾고 있어요");
+    setPollAttempt((value) => value + 1);
+  }
 
   useEffect(() => {
     if (!jobId) return;
@@ -48,11 +80,17 @@ export function RecommendationLoadingPage() {
         if (typeof raw?.scenario === "string" && raw.scenario) setScenario(raw.scenario);
         setSteps(Array.isArray(raw?.steps) ? raw.steps : null);
         if (data.status === "COMPLETED") { navigate("/recommendation/result", { state: { jobId }, replace: true }); return; }
-        if (data.status === "FAILED" || data.status === "NEEDS_CLARIFICATION") {
+        if (data.status === "NEEDS_CLARIFICATION") {
+          if (Date.now() >= answerGraceUntil.current) {
+            setClarify(raw?.clarify ?? { message: "조금 더 구체적으로 알려주세요.", fields: [] });
+            setClarifyError("");
+            return;
+          }
+        } else answerGraceUntil.current = 0;
+        if (data.status === "FAILED") {
           forgetAnalysisJob(jobId!);
           setEnded(true);
-          if (data.status === "FAILED") setNotice("분석에 실패했어요. 이전 화면에서 다시 시도해주세요.");
-          else { setStep("추가 정보가 필요해요"); setNotice("추가 질문 화면은 아직 연결되지 않았어요. 이전 화면에서 요청을 수정해주세요."); }
+          setNotice("분석에 실패했어요. 이전 화면에서 다시 시도해주세요.");
           return;
         }
       } catch {
@@ -71,13 +109,21 @@ export function RecommendationLoadingPage() {
       <section className="px-5 pb-8 pt-10">
         <PageHeader title={analysisCopy(scenario).header} onBack={() => navigate(-1)} />
         <div className="mt-5"><SearchField variant="outlined" value={state?.query ?? state?.productName ?? "맞춤 화장품 추천"} /></div>
-        <AnalysisLoading
+        {clarify ? (
+          <ClarifyForm
+            message={clarify.message}
+            fields={clarify.fields}
+            submitting={clarifySending}
+            error={clarifyError}
+            onSubmit={(answers) => void sendClarification(answers)}
+          />
+        ) : <AnalysisLoading
           scenario={scenario}
           steps={steps}
           step={step}
           progress={progress}
           paused={Boolean(notice) || !jobId}
-        />
+        />}
         {notice && <p role="status" className="mt-3 text-center text-caption text-gray-400">{notice}</p>}
         {notice && jobId && !ended && <button type="button" onClick={() => { setNotice(""); setPollAttempt(value => value + 1); }} className="mt-3 min-h-10 w-full text-caption font-semibold text-primary-600">분석 상태 다시 확인</button>}
         {notice && ended && <button type="button" onClick={() => navigate(-1)} className="mt-3 min-h-10 w-full text-caption font-semibold text-primary-600">이전 화면으로 돌아가기</button>}

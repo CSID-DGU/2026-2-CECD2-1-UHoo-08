@@ -129,7 +129,9 @@ export const getHomeEnvironmentRecommendation = () =>
 
 export const getRoutineCheck = () => api.get<ApiResponse<RoutineCheck>>("/home/routine-check");
 
-export const getTrendProducts = () => api.get<ApiResponse<TrendProducts>>("/trends/products");
+/** limit 은 서버가 20 까지 받는다 */
+export const getTrendProducts = (limit?: number) =>
+  api.get<ApiResponse<TrendProducts>>(`/trends/products${limit ? `?limit=${limit}` : ""}`);
 
 export const getProductCompatibility = (productId: string) =>
   api.get<ApiResponse<ProductCompatibility>>(`/products/${productId}/compatibility`);
