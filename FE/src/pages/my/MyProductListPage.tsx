@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, ChevronLeft, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import {
   deleteUserProduct,
   getAllUserProducts,
   toServerDate,
   updateUserProduct,
+  type UserProductSort,
   type UserProductItem,
   type UserProductList,
 } from "../../api/userProductApi";
@@ -28,6 +29,17 @@ type Tab = (typeof TABS)[number]["id"];
 
 const REMAINING = [100, 75, 50, 25];
 
+const SORTS: { id: UserProductSort; label: string }[] = [
+  { id: "REPLACE_NEED", label: "교체 필요도순" },
+  { id: "RECENT", label: "최근 등록순" },
+];
+
+/** 오늘 날짜(YYYY-MM-DD, 기기 시간대) */
+const today = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+};
+
 /**
  * 보유 화장품 목록과 수정 (BE /user-products).
  *
@@ -37,16 +49,20 @@ const REMAINING = [100, 75, 50, 25];
 export function MyProductListPage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>("USING");
+  const [sort, setSort] = useState<UserProductSort>("REPLACE_NEED");
   const [version, setVersion] = useState(0);
-  // 응답을 어떤 요청(탭·버전)의 것인지와 같이 둔다. 다시 불러오는 동안 이전 목록으로
+  // 응답을 어떤 요청(탭·정렬·버전)의 것인지와 같이 둔다. 다시 불러오는 동안 이전 목록으로
   // 수정·삭제를 시작하지 않게, 지금 요청의 응답만 쓴다.
-  const requestKey = `${tab}:${version}`;
+  const requestKey = `${tab}:${sort}:${version}`;
   const [list, setList] = useState<{ key: string; value: UserProductList } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const failed = failedKey === requestKey;
   const [editing, setEditing] = useState<string | null>(null);
   /** 삭제는 되돌릴 수 없어 한 번 더 묻는다. */
   const [confirming, setConfirming] = useState<string | null>(null);
+  /** [진작 다 씀]: 다 쓴 날짜를 고르는 중인 제품 */
+  const [finishing, setFinishing] = useState<string | null>(null);
+  const [finishedAt, setFinishedAt] = useState(today());
   const [actionError, setActionError] = useState("");
 
   // 보관 위치 (AI CARE). 보관함이 없는 사용자는 이 줄 자체를 숨긴다.
@@ -56,11 +72,15 @@ export function MyProductListPage() {
 
   useEffect(() => {
     let active = true;
-    const key = `${tab}:${version}`;
+    const key = `${tab}:${sort}:${version}`;
     // 첫 쪽이 오면 먼저 보여주고, 나머지 쪽은 이어서 받아 채운다.
-    getAllUserProducts(tab, (first) => {
-      if (active) setList({ key, value: first });
-    })
+    getAllUserProducts(
+      tab,
+      (first) => {
+        if (active) setList({ key, value: first });
+      },
+      sort,
+    )
       .then((all) => {
         if (active) setList({ key, value: all });
       })
@@ -70,7 +90,7 @@ export function MyProductListPage() {
     return () => {
       active = false;
     };
-  }, [tab, version]);
+  }, [tab, sort, version]);
 
   useEffect(() => {
     let active = true;
@@ -96,13 +116,18 @@ export function MyProductListPage() {
   const reload = () => {
     setEditing(null);
     setConfirming(null);
+    setFinishing(null);
     setVersion((v) => v + 1);
   };
 
-  async function finish(item: UserProductItem) {
+  /** 다 쓴 제품으로 옮긴다. 날짜를 고르면(진작 다 씀) finishedAt 도 함께 보낸다 */
+  async function finish(item: UserProductItem, date?: string) {
     setActionError("");
     try {
-      await updateUserProduct(item.userProductId, { status: "FINISHED" });
+      await updateUserProduct(item.userProductId, {
+        status: "FINISHED",
+        ...(date ? { finishedAt: date } : {}),
+      });
       reload();
     } catch {
       setActionError("다 쓴 제품으로 옮기지 못했어요.");
@@ -138,11 +163,11 @@ export function MyProductListPage() {
         </button>
         <h1 className="flex-1 text-body1 text-gray-500">보유 화장품</h1>
         <button
-          className="flex items-center gap-1 text-body2 text-primary-500"
+          className="flex min-h-10 items-center gap-1 px-1 text-caption font-semibold text-primary-600"
           onClick={() => navigate("/my/products/new")}
           type="button"
         >
-          <Plus className="h-4 w-4" strokeWidth={2} />
+          <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
           등록
         </button>
       </header>
@@ -168,16 +193,44 @@ export function MyProductListPage() {
         </div>
 
         {tab === "USING" && value?.conflictSummary && value.conflictSummary.avoidCount > 0 && (
-          <div className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 p-3">
-            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
-            <p className="text-caption text-red-700">
-              {value.conflictSummary.text ?? `같이 쓰면 안 되는 조합이 ${value.conflictSummary.avoidCount}개 있어요`}
+          <button
+            type="button"
+            onClick={() => navigate("/routine-check")}
+            className="mt-3 flex w-full items-start gap-2 rounded-xl border border-danger-200 bg-danger-50 p-3 text-left"
+          >
+            <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger-600" />
+            <p className="min-w-0 flex-1 text-caption font-semibold text-danger-700">
+              {value.conflictSummary.text ?? `같이 쓰면 안 되는 조합이 ${value.conflictSummary.avoidCount}쌍 있어요`}
             </p>
+            <span className="flex shrink-0 items-center text-[11px] font-semibold text-primary-600">
+              루틴 점검 <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+            </span>
+          </button>
+        )}
+
+        {value && (
+          <div className="mt-3 flex items-center justify-between">
+            <label className="relative">
+              <span className="sr-only">정렬</span>
+              <select
+                value={sort}
+                onChange={(event) => setSort(event.target.value as UserProductSort)}
+                className="min-h-9 appearance-none rounded-lg border border-gray-200 bg-white py-1 pl-3 pr-7 text-caption text-gray-500"
+              >
+                {SORTS.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <span aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-gray-400">▼</span>
+            </label>
+            <span className="text-caption text-gray-300">{value.items.length}개</span>
           </div>
         )}
 
         {actionError && (
-          <p role="alert" className="mt-3 text-caption text-red-700">
+          <p role="alert" className="mt-3 text-caption text-danger-700">
             {actionError}
           </p>
         )}
@@ -204,6 +257,12 @@ export function MyProductListPage() {
                       <p className="truncate text-body2 text-gray-500">{item.name}</p>
                       <p className="mt-0.5 truncate text-caption text-gray-300">{item.brand}</p>
                     </div>
+                    {tab === "USING" && item.replaceStatus === "SOON" && (
+                      <span className="shrink-0 rounded-md bg-warn-50 px-2 py-0.5 text-[11px] font-semibold text-warn-700">곧 교체</span>
+                    )}
+                    {tab === "USING" && item.replaceStatus === "EXPIRED" && (
+                      <span className="shrink-0 rounded-md bg-danger-50 px-2 py-0.5 text-[11px] font-semibold text-danger-600">기한 지남</span>
+                    )}
                   </div>
 
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
@@ -218,20 +277,23 @@ export function MyProductListPage() {
                         <span
                           className={
                             item.replaceStatus === "EXPIRED"
-                              ? "text-red-700"
+                              ? "font-semibold text-danger-700"
                               : item.replaceStatus === "SOON"
-                                ? "text-warn-700"
+                                ? "font-semibold text-warn-700"
                                 : "text-gray-400"
                           }
                         >
                           {item.replaceText}
+                        </span>
+                        <span className="tabular-nums text-gray-300">
+                          {Math.round(Math.min(100, Math.max(0, item.replaceProgress)))}%
                         </span>
                       </div>
                       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-100">
                         <div
                           className={`h-full rounded-full ${
                             item.replaceStatus === "EXPIRED"
-                              ? "bg-red-400"
+                              ? "bg-danger-600"
                               : item.replaceStatus === "SOON"
                                 ? "bg-warn-400"
                                 : "bg-primary-200"
@@ -243,7 +305,10 @@ export function MyProductListPage() {
                   )}
 
                   {item.conflictText && (
-                    <p className="mt-2 rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700">{item.conflictText}</p>
+                    <p className="mt-2 flex items-center gap-1 rounded-lg bg-danger-50 px-2.5 py-1.5 text-[11px] font-semibold text-danger-700">
+                      <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                      {item.conflictText}
+                    </p>
                   )}
 
                   {editing === item.userProductId ? (
@@ -269,7 +334,7 @@ export function MyProductListPage() {
                           취소
                         </button>
                         <button
-                          className="h-[40px] flex-1 rounded-xl bg-red-600 text-body2 text-white"
+                          className="h-[40px] flex-1 rounded-xl bg-danger-600 text-body2 text-white"
                           onClick={() => void remove(item.userProductId)}
                           type="button"
                         >
@@ -277,43 +342,88 @@ export function MyProductListPage() {
                         </button>
                       </div>
                     </div>
+                  ) : finishing === item.userProductId ? (
+                    <div className="mt-3 border-t border-gray-100 pt-3">
+                      <label className="block text-caption text-gray-400" htmlFor={`finished-${item.userProductId}`}>
+                        언제 다 쓰셨어요?
+                      </label>
+                      <input
+                        id={`finished-${item.userProductId}`}
+                        type="date"
+                        value={finishedAt}
+                        max={today()}
+                        onChange={(event) => setFinishedAt(event.target.value)}
+                        className="mt-1.5 h-11 w-full rounded-xl border border-gray-200 px-3 text-body2 text-gray-500"
+                      />
+                      <div className="mt-2 flex gap-2">
+                        <button
+                          className="h-[40px] flex-1 rounded-xl border border-gray-100 text-body2 text-gray-400"
+                          onClick={() => setFinishing(null)}
+                          type="button"
+                        >
+                          취소
+                        </button>
+                        <button
+                          className="h-[40px] flex-1 rounded-xl bg-primary-600 text-body2 text-white disabled:opacity-40"
+                          disabled={!finishedAt}
+                          onClick={() => void finish(item, finishedAt)}
+                          type="button"
+                        >
+                          다 쓴 날로 기록
+                        </button>
+                      </div>
+                    </div>
                   ) : (
-                    <div className="mt-3 flex gap-2">
+                    <>
                       {tab === "USING" ? (
-                        <>
+                        <div className="mt-3 grid grid-cols-2 gap-2">
                           <button
-                            className="h-[40px] flex-1 rounded-xl border border-gray-100 text-body2 text-gray-400"
-                            onClick={() => setEditing(item.userProductId)}
-                            type="button"
-                          >
-                            수정
-                          </button>
-                          <button
-                            className="h-[40px] flex-1 rounded-xl border border-gray-100 text-body2 text-gray-500"
+                            className="h-[40px] rounded-xl border border-primary-400 text-body2 font-semibold text-primary-600"
                             onClick={() => void finish(item)}
                             type="button"
                           >
-                            다 썼어요
+                            모두 사용
                           </button>
-                        </>
+                          <button
+                            className="h-[40px] rounded-xl border border-gray-200 text-body2 text-gray-500"
+                            onClick={() => {
+                              setFinishedAt(today());
+                              setFinishing(item.userProductId);
+                            }}
+                            type="button"
+                          >
+                            진작 다 씀
+                          </button>
+                        </div>
                       ) : (
                         <button
-                          className="h-[40px] flex-1 rounded-xl border border-gray-100 text-body2 text-gray-400"
+                          className="mt-3 h-[40px] w-full rounded-xl border border-gray-100 text-body2 text-gray-400"
                           onClick={() => void restore(item)}
                           type="button"
                         >
                           다시 쓰는 중으로
                         </button>
                       )}
-                      <button
-                        className="grid h-[40px] w-[48px] place-items-center rounded-xl border border-gray-100"
-                        onClick={() => setConfirming(item.userProductId)}
-                        type="button"
-                        aria-label={`${item.name} 삭제`}
-                      >
-                        <Trash2 className="h-4 w-4 text-gray-300" strokeWidth={1.8} />
-                      </button>
-                    </div>
+                      <div className="mt-1 flex justify-end gap-1">
+                        {tab === "USING" && (
+                          <button
+                            className="min-h-8 px-2 text-[11px] text-gray-400"
+                            onClick={() => setEditing(item.userProductId)}
+                            type="button"
+                          >
+                            수정
+                          </button>
+                        )}
+                        <button
+                          className="flex min-h-8 items-center gap-1 px-2 text-[11px] text-gray-400"
+                          onClick={() => setConfirming(item.userProductId)}
+                          type="button"
+                          aria-label={`${item.name} 삭제`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" /> 삭제
+                        </button>
+                      </div>
+                    </>
                   )}
                 </div>
               );
@@ -417,7 +527,7 @@ function EditForm({
         </>
       )}
 
-      {error && <p className="mt-2 text-caption text-red-700">{error}</p>}
+      {error && <p className="mt-2 text-caption text-danger-700">{error}</p>}
 
       <div className="mt-3 flex gap-2">
         <button
