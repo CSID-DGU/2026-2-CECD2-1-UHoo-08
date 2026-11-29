@@ -139,7 +139,9 @@ export function EnvironmentPage() {
         </div>
       </section>}
       <div className="fixed bottom-[88px] left-1/2 z-20 w-full max-w-[430px] -translate-x-1/2 px-5">
-        <button type="button" onClick={() => navigate("/recommendation/care")} className="w-full rounded-xl bg-primary-200 px-4 py-3.5 text-sm font-semibold text-primary-900 shadow-sm">환경에 맞는 제품 보기</button>
+        <button type="button" onClick={() => navigate("/environment/recommend")} className="w-full rounded-xl bg-primary-600 px-4 py-3.5 text-sm font-semibold text-white shadow-primary">
+          {summary && summary.missingCount > 0 ? `비어 있는 ${summary.missingCount}가지로 추천받기` : "환경에 맞는 제품 보기"}
+        </button>
       </div>
     </div>
     <BottomNav />
