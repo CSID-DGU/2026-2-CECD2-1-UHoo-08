@@ -154,6 +154,49 @@ def _이유_입력(s: dict, 메타: dict, 배지: list[Badge]) -> dict:
     }
 
 
+def reason_cards(상위: list[dict], 메타: dict, 배지: dict[str, list[Badge]]) -> list[dict]:
+    """이유 문장을 맡길 카드들. LLM 에 그대로 보내는 입력이다. 점수 항목이 없는 상품은 뺀다."""
+    return [
+        _이유_입력(s, 메타[s["product_id"]], 배지.get(s["product_id"], []))
+        for s in 상위 if s.get("breakdown")
+    ]
+
+
+async def ask_reasons(조건: list[str], 카드들: list[dict]) -> Any:
+    """카드들의 이유 문장을 LLM 에 한 번에 묻고, 답을 JSON 으로 읽은 값을 돌려준다.
+
+    JSON 으로 읽지 못한 답은 None 이다. 호출이 실패하거나 제한 시간을 넘기면 예외가 난다.
+    평가 도구(eval/)도 이 함수로 묻는다. 그래야 프롬프트와 제한 시간이 서비스와 같다.
+    """
+    from prompts.reason_compose import REASON_COMPOSE_SYSTEM, build_reason_compose_user_prompt
+    # LLM 모듈은 물을 때 불러온다. 카드가 없는 결과까지 LLM SDK 를 불러오면
+    # SDK 가 없는 환경(가벼운 CI)에서 빈 결과 조립이 실패한다.
+    from services.llm import LLMRole, get_llm
+
+    return await get_llm(LLMRole.COMPOSE).chat_json(
+        system=REASON_COMPOSE_SYSTEM,
+        user=build_reason_compose_user_prompt(조건, 카드들),
+        timeout=이유_LLM_제한_초,
+    )
+
+
+def valid_reasons(원본: Any, 카드들: list[dict]) -> dict[str, str]:
+    """LLM 의 답에서 카드에 그대로 쓸 수 있는 문장만 고른다.
+
+    답이 JSON 객체가 아니면 하나도 고르지 않는다. 문장이 아니거나, 비었거나, 너무 긴 것은 뺀다.
+    """
+    from prompts.reason_compose import 이유_최대_글자
+
+    if not isinstance(원본, dict):
+        return {}
+    이유: dict[str, str] = {}
+    for 카드 in 카드들:
+        문장 = 원본.get(카드["product_id"])
+        if isinstance(문장, str) and 0 < len(문장.strip()) <= 이유_최대_글자:
+            이유[카드["product_id"]] = 문장.strip()
+    return 이유
+
+
 async def _llm_이유(
     조건: list[str], 상위: list[dict], 메타: dict, 배지: dict[str, list[Badge]],
 ) -> dict[str, str]:
@@ -162,27 +205,11 @@ async def _llm_이유(
     JSON 이 아니거나, 문장이 아니거나, 너무 길거나, 호출이 실패하면 그 카드는 빠진다.
     빠진 카드는 부른 쪽이 규칙 문장으로 채운다.
     """
-    from prompts.reason_compose import (
-        REASON_COMPOSE_SYSTEM,
-        build_reason_compose_user_prompt,
-        이유_최대_글자,
-    )
-
-    카드들 = [
-        _이유_입력(s, 메타[s["product_id"]], 배지.get(s["product_id"], []))
-        for s in 상위 if s.get("breakdown")
-    ]
+    카드들 = reason_cards(상위, 메타, 배지)
     if not 카드들:
         return {}
-    # 쓸 카드가 있을 때만 LLM 모듈을 불러온다. 결과가 비었는데 LLM SDK 까지
-    # 불러오면 SDK 가 없는 환경(가벼운 CI)에서 빈 결과 조립이 실패한다.
-    from services.llm import LLMRole, get_llm
     try:
-        원본 = await get_llm(LLMRole.COMPOSE).chat_json(
-            system=REASON_COMPOSE_SYSTEM,
-            user=build_reason_compose_user_prompt(조건, 카드들),
-            timeout=이유_LLM_제한_초,
-        )
+        원본 = await ask_reasons(조건, 카드들)
     except Exception:
         logger.warning("compose: 이유 문장 LLM 호출 실패. 규칙 문장으로 채운다.", exc_info=True)
         return {}
@@ -190,11 +217,7 @@ async def _llm_이유(
         logger.warning("compose: 이유 문장 LLM 응답이 JSON 객체가 아니다. 규칙 문장으로 채운다.")
         return {}
 
-    이유: dict[str, str] = {}
-    for 카드 in 카드들:
-        문장 = 원본.get(카드["product_id"])
-        if isinstance(문장, str) and 0 < len(문장.strip()) <= 이유_최대_글자:
-            이유[카드["product_id"]] = 문장.strip()
+    이유 = valid_reasons(원본, 카드들)
     if len(이유) < len(카드들):
         logger.info("compose: 이유 문장 %d개 중 %d개를 규칙 문장으로 채운다.",
                     len(카드들), len(카드들) - len(이유))

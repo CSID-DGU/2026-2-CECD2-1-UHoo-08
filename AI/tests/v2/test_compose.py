@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from contracts.result import RecommendationResult
+from contracts.result import Badge, BadgeType, RecommendationResult
 from graph.nodes import compose as 노드
 
 _BE_예시 = Path(__file__).resolve().parents[3] / "BE/src/test/resources/ai-results/S2_SEARCH.json"
@@ -36,11 +36,12 @@ def 트렌드(monkeypatch):
 @pytest.fixture(autouse=True)
 def LLM(monkeypatch):
     """이유 문장 LLM 을 가짜로 둔다. 기본은 응답 없음(규칙 문장)이다."""
-    상태: dict = {"응답": None, "예외": None, "받은": []}
+    상태: dict = {"응답": None, "예외": None, "받은": [], "옵션": []}
 
     class 가짜:
-        async def chat_json(self, system, user, **_):
+        async def chat_json(self, system, user, **옵션):
             상태["받은"].append(user)
+            상태["옵션"].append(옵션)
             if 상태["예외"]:
                 raise 상태["예외"]
             return 상태["응답"]
@@ -509,6 +510,44 @@ async def test_빠진_카드만_규칙_문장으로_채운다(LLM):
 async def test_점수_항목이_없으면_LLM을_부르지_않는다(LLM):
     await 노드.compose(_상태(scored=[_점수표("p1", 70)]))
     assert LLM["받은"] == []
+
+
+def test_이유를_맡길_카드는_점수_항목이_있는_상품만_담는다():
+    카드들 = 노드.reason_cards(
+        [_점수표("p1", 85, review=40, personalization=93, budget_fit=87.2), _점수표("p2", 72)],
+        {"p1": _메타("p1"), "p2": _메타("p2")},
+        {"p1": [Badge(type=BadgeType.TREND, text="요즘 언급이 늘고 있어요")]},
+    )
+    # 점수가 높은 두 항목만, 화면에 보이는 이름과 반올림한 점수로 담는다
+    assert 카드들 == [{
+        "product_id": "p1", "name": "상품p1",
+        "top_items": [{"label": "내 피부 적합", "score": 93}, {"label": "예산 적합", "score": 87}],
+        "badges": ["요즘 언급이 늘고 있어요"],
+    }]
+
+
+@pytest.mark.asyncio
+async def test_이유를_물으면_LLM의_답을_고치지_않고_돌려준다(LLM):
+    LLM["응답"] = {"p1": "가" * 41, "다른": 3}
+    카드들 = [{"product_id": "p1", "name": "상품p1", "top_items": [], "badges": []}]
+    assert await 노드.ask_reasons(["매트"], 카드들) == {"p1": "가" * 41, "다른": 3}
+    assert '"매트"' in LLM["받은"][0] and '"p1"' in LLM["받은"][0]
+    assert LLM["옵션"] == [{"timeout": 노드.이유_LLM_제한_초}]
+
+
+@pytest.mark.asyncio
+async def test_이유를_묻다_호출이_실패하면_예외를_올린다(LLM):
+    LLM["예외"] = TimeoutError("느림")
+    with pytest.raises(TimeoutError):
+        await 노드.ask_reasons([], [{"product_id": "p1", "name": "", "top_items": [], "badges": []}])
+
+
+def test_카드에_쓸_수_있는_이유_문장만_고른다():
+    카드들 = [{"product_id": pid} for pid in ("p1", "p2", "p3", "p4", "p5")]
+    답 = {"p1": "  가볍게 잘 맞아요 ", "p2": "가" * 41, "p3": "", "p4": 3, "다른": "좋아요"}
+    assert 노드.valid_reasons(답, 카드들) == {"p1": "가볍게 잘 맞아요"}
+    for 객체가_아닌_답 in (None, "문장", ["p1"]):
+        assert 노드.valid_reasons(객체가_아닌_답, 카드들) == {}
 
 
 # 상품 평가
