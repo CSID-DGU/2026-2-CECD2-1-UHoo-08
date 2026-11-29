@@ -43,6 +43,11 @@
   --color-warn-700: #956022;
   --color-ok-50: #e6f4ed;
   --color-ok-700: #318457;
+  /* 상태색: 피하기·기한 지남(빨강) */
+  --color-danger-50: #fdeeee;
+  --color-danger-200: #f2b8b8;
+  --color-danger-600: #c93a3a;
+  --color-danger-700: #a82f2f;
 
   /* 파랑이 섞인 그림자 */
   --shadow-tint-xs: 0 3px 10px rgb(32 61 102 / 0.08);
