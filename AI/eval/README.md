@@ -25,6 +25,7 @@ data/synthetic/
 eval/golden/
   router/         질의 → 시나리오·QuerySpec
   scenario/       페르소나 + 질의 → 추천 결과
+  compose/        추천 결과 카드 → 추천 이유 문장
   recognize/      제품 사진 → 인식 필드
   compatibility/  성분 쌍 → 충돌 등급
   env/            4주 환경 → 제품 조건
@@ -191,3 +192,26 @@ python -m eval.run_context_eval --only compatibility             # 하나만 (co
 
 `compatibility` 는 실제 별칭 사전과 충돌 규칙(DB)을, `bundle` 은 실제 S6 경로(DB · 임베딩 · LLM)를 쓴다.
 `bundle` 은 합성 사용자가 적재돼 있어야 한다(`python -m eval.load_synthetic`).
+
+## Compose 평가 묶음
+
+추천 이유 문장을 쓰는 모델을 견줄 때 모델에 주는 입력이다(`eval/golden/compose/`). 사람이 쓰지 않고,
+시나리오 골든셋을 실제 추천 경로로 돌려 이유 문장 LLM 에 들어가는 입력을 받아 적어 만든다.
+생성 프롬프트가 없으므로, 만든 날짜와 커밋, 건수를 `eval/prompts/compose_reason_v<n>.md` 에 남긴다.
+
+```bash
+python -m eval.make_compose_cases                                   # 전부 만들어 저장한다
+python -m eval.make_compose_cases --only scenario-g-0004 --out -    # 한 건만 화면에 낸다
+```
+
+실제 키와 DB 를 쓰고, 합성 사용자가 적재돼 있어야 한다(`python -m eval.load_synthetic`).
+이유 문장 LLM 은 부르지 않는다.
+
+조건 탐색, 조건 수정, 상품 평가 문제만 쓴다. 문제 하나가 묶음 한 건이고, split 과 번호는 원래 문제의
+것을 따른다(`scenario-g-0004` → `compose-g-0004`). 정답 문장은 없다. 모델이 쓴 문장을 근거에 대어 본다.
+
+| 칸 | 내용 |
+| --- | --- |
+| `input.conditions`, `input.cards` | LLM 에 그대로 보내는 입력 |
+| `input` 의 나머지 | 사람이 읽을 맥락. 어느 문제인지, 질의 요약, 채점에 쓴 프로필 |
+| `expected.evidence` | 문장이 사실인지 견줄 근거. 카드의 상품마다 점수 항목과 상품 정보 |
