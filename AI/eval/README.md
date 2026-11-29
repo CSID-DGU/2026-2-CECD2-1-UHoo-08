@@ -177,3 +177,17 @@ eval/reports/experiments/
 2. 핵심 지표 (test split 기준)
 3. 실패 사례 5개 이상과 원인 추정
 4. 다음 조치
+
+## 사용자 맥락 골든셋 평가
+
+성분 궁합(`compatibility/`) · 4주 환경(`env/`) · 예산 세트(`bundle/`)를 한 번에 돈다. 생성 기록은
+`eval/prompts/context_golden_v1.md` 다.
+
+```bash
+python -m eval.run_context_eval                                   # 셋 다, 화면에만
+python -m eval.run_context_eval --out eval/reports/context_<날짜>.md
+python -m eval.run_context_eval --only compatibility             # 하나만 (compatibility · env · bundle)
+```
+
+`compatibility` 는 실제 별칭 사전과 충돌 규칙(DB)을, `bundle` 은 실제 S6 경로(DB · 임베딩 · LLM)를 쓴다.
+`bundle` 은 합성 사용자가 적재돼 있어야 한다(`python -m eval.load_synthetic`).
