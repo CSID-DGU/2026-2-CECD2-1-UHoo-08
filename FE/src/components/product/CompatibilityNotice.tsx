@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { AlertTriangle, Clock } from "lucide-react";
 import { getProductCompatibility, type ProductCompatibility } from "../../api/homeApi";
 
@@ -27,36 +28,36 @@ export function CompatibilityNotice({ productId }: { productId: string }) {
   if (!value || value.level === "OK" || !value.pairs.length) return null;
 
   const avoid = value.level === "AVOID";
+  const first = value.pairs[0];
   return (
     <section
       aria-labelledby="compatibility-title"
-      className={`mt-6 rounded-2xl p-4 ${avoid ? "bg-red-50" : "bg-warn-50"}`}
+      className={`mt-6 rounded-2xl p-4 ${avoid ? "bg-danger-50" : "bg-warn-50"}`}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex items-start gap-2">
         {avoid ? (
-          <AlertTriangle aria-hidden="true" className="h-4 w-4 text-red-700" />
+          <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-danger-600" />
         ) : (
-          <Clock aria-hidden="true" className="h-4 w-4 text-warn-600" />
+          <Clock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-warn-600" />
         )}
-        <h2 id="compatibility-title" className={`text-sm font-semibold ${avoid ? "text-red-700" : "text-warn-700"}`}>
-          {value.bannerText ?? (avoid ? "쓰는 제품과 같이 쓰지 마세요" : "쓰는 제품과 시간을 나눠 쓰세요")}
-        </h2>
+        <div className="min-w-0 flex-1">
+          <h2 id="compatibility-title" className={`text-sm font-semibold ${avoid ? "text-danger-700" : "text-warn-700"}`}>
+            {value.bannerText ?? (avoid ? "쓰는 제품과 같이 쓰지 마세요" : "쓰는 제품과 시간을 나눠 쓰세요")}
+          </h2>
+          <p className={`mt-1 text-[11px] leading-5 ${avoid ? "text-danger-700" : "text-warn-700"}`}>
+            {first.userProductName}과 함께 쓰면 {first.title}
+            {value.pairs.length > 1 && ` 외 ${value.pairs.length - 1}건`}
+          </p>
+        </div>
       </div>
-      <ul className="mt-3 grid gap-2">
-        {value.pairs.map((pair) => (
-          <li key={`${pair.userProductId}-${pair.ingredientA}-${pair.ingredientB}`} className="rounded-xl bg-white/70 p-3">
-            <p className="text-xs font-semibold text-gray-500">{pair.title}</p>
-            <p className="mt-0.5 text-[11px] text-gray-400">{pair.userProductName}</p>
-            <p className="mt-1 text-[11px] leading-5 text-gray-400">
-              {pair.ingredientA} + {pair.ingredientB}. {pair.reason}
-            </p>
-            {pair.schedule?.tip && <p className="mt-1 text-[11px] text-gray-500">{pair.schedule.tip}</p>}
-          </li>
-        ))}
-      </ul>
-      {value.basis.length > 0 && (
-        <p className="mt-2 text-[11px] leading-4 text-gray-400">{value.basis.join(", ")}</p>
-      )}
+      <div className="mt-2 flex justify-end">
+        <Link
+          to={`/product/${productId}/compatibility`}
+          className="flex min-h-9 items-center rounded-lg bg-white px-3 text-[11px] font-semibold text-gray-500"
+        >
+          자세히
+        </Link>
+      </div>
     </section>
   );
 }
