@@ -123,11 +123,23 @@ async def test_bundle_노드는_계약대로_세트와_교체_후보를_낸다()
         assert [i.slot_key for i in 세트.items] == ["toner", "serum", "cream"]
         assert 세트.total_price == sum(i.price for i in 세트.items)
         assert "t9" not in [i.product_id for i in 세트.items]
+        assert 세트.description
+    설명 = {b["label"]: b["description"] for b in 나옴["bundles"]}
+    assert 설명["균형형"] == "세 단계 점수가 고르게 높아요"
     # 교체 후보는 BE 가 읽는 camelCase 모양이다
     [토너, *_] = 나옴["bundle_slots"]
     BundleSlot.model_validate(토너)
     assert 토너["slotKey"] == "toner" and 토너["candidates"][0] == {
         "productId": "t1", "name": "상품 t1", "price": 30000, "score": 90}
+
+
+def test_조합_설명은_성격_이름과_칸_수로_만든다():
+    assert 세트_노드.describe("균형형", 2) == "두 단계 점수가 고르게 높아요"
+    assert 세트_노드.describe("균형형", 7) == "모든 단계 점수가 고르게 높아요"
+    assert 세트_노드.describe("스킨 집중형", 2) == "스킨 점수를 가장 높게 맞췄어요"
+    assert 세트_노드.describe("알뜰형", 3) == "균형형과 점수 차이가 크지 않으면서 가장 저렴해요"
+    assert 세트_노드.describe("최저가 조합", 3) == "모든 단계를 채울 수 있는 가장 저렴한 조합이에요"
+    assert 세트_노드.describe("새 성격", 3) is None
 
 
 def test_세트_후보는_칸마다_고르게_채점한다():

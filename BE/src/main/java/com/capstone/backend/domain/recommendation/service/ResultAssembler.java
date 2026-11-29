@@ -130,6 +130,7 @@ public class ResultAssembler {
         List<Alternative> alternatives = new ArrayList<>();
         array.forEach(node -> alternatives.add(new Alternative(
                 node.path("productId").asText(null), node.path("name").asText(null), node.path("brand").asText(null),
+                imageUrl(node, products.get(node.path("productId").asText(null))),
                 price(node, products.get(node.path("productId").asText(null))),
                 similarity(node.path("breakdown")),
                 intOrNull(node.path("totalScore")))));
@@ -140,6 +141,7 @@ public class ResultAssembler {
         List<SimilarUserProduct> similar = new ArrayList<>();
         array.forEach(node -> similar.add(new SimilarUserProduct(
                 node.path("productId").asText(null), node.path("name").asText(null), node.path("brand").asText(null),
+                imageUrl(node, products.get(node.path("productId").asText(null))),
                 price(node, products.get(node.path("productId").asText(null))))));
         return similar;
     }
@@ -169,7 +171,8 @@ public class ResultAssembler {
                         score));
                 slot++;
             }
-            bundles.add(new Bundle(index++, null, node.path("label").asText(null), total,
+            bundles.add(new Bundle(index++, null, node.path("label").asText(null),
+                    textOrNull(node.path("description")), total,
                     budget == null ? null : budget - total, totalScore, slots));
         }
         return bundles;
@@ -197,6 +200,15 @@ public class ResultAssembler {
 
     private static String textOrNull(JsonNode node) {
         return node.isTextual() && !node.asText().isBlank() ? node.asText() : null;
+    }
+
+    /** AI 가 이미지를 비워 두면 상품의 이미지로 채운다 */
+    static String imageUrl(JsonNode node, Product product) {
+        String imageUrl = textOrNull(node.path("imageUrl"));
+        if (imageUrl != null) {
+            return imageUrl;
+        }
+        return product == null ? null : product.getImageUrl();
     }
 
     /** AI 가 가격을 비워 두면 상품의 정가로 채운다 */

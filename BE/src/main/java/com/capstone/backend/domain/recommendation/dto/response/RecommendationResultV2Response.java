@@ -41,6 +41,10 @@ public class RecommendationResultV2Response implements RecommendationResultBody 
         private List<String> conditions;
         /** 가성비, 환경 등 기준 설명. 없으면 null */
         private String notice;
+        /** notice 아래 설명 한 줄. 없으면 null */
+        private String noticeDetail;
+        /** 가성비를 찾는 질의면 true. 화면이 목록형 카드로 그린다 */
+        private boolean valueSeeking;
     }
 
     /** 결과 보고서의 되돌리기 안내 */
@@ -116,6 +120,8 @@ public class RecommendationResultV2Response implements RecommendationResultBody 
         private String productId;
         private String name;
         private String brand;
+        /** AI 값이 없으면 상품 이미지. 둘 다 없으면 null */
+        private String imageUrl;
         private Integer price;
         /** AI 가 점수 분해에 유사도를 넣었을 때만. 없으면 null */
         private Double similarity;
@@ -129,6 +135,8 @@ public class RecommendationResultV2Response implements RecommendationResultBody 
         private String productId;
         private String name;
         private String brand;
+        /** AI 값이 없으면 상품 이미지. 둘 다 없으면 null */
+        private String imageUrl;
         private Integer price;
     }
 
@@ -141,6 +149,8 @@ public class RecommendationResultV2Response implements RecommendationResultBody 
         /** 조합 유형. AI 계약에 없어 지금은 null */
         private String type;
         private String label;
+        /** 이름 옆에 붙는 설명 한 줄. 없으면 null */
+        private String description;
         private int total;
         /** 예산 - 합계. 예산이 없으면 null */
         private Integer remaining;

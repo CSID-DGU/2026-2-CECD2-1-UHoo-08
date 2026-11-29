@@ -123,6 +123,8 @@ class BundleOption(CamelModel):
     """예산 세트 조합 하나."""
 
     label: str = Field(min_length=1)  # "균형형", "알뜰형" 같은 성격 이름
+    # 이름 옆에 붙는 설명 한 줄. 예: "두 단계 점수가 고르게 높아요"
+    description: str | None = None
     total_price: int = Field(ge=0)
     items: list[BundleItem] = Field(min_length=1)
     # 예산을 넘겼다면 왜 넘겼는지. 넘기지 않았으면 None.

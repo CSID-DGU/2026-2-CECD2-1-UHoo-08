@@ -3,7 +3,8 @@
 READS:  budget_plan, candidates, scored, product_meta, query_spec
 WRITES: bundles, bundle_slots
 
-    bundles       contracts.result.BundleOption 모양의 dict. Compose 가 그대로 싣는다
+    bundles       contracts.result.BundleOption 모양의 dict. Compose 가 그대로 싣는다.
+                  조합 이름 옆에 붙는 설명(description)도 여기서 만든다
     bundle_slots  칸마다 바꿀 수 있는 후보 (BundleSlot, by_alias). 스냅샷에 남아
                   BE 가 칸 교체 후보 · 교체 합계를 이것으로 계산한다
 
@@ -22,6 +23,14 @@ logger = logging.getLogger(__name__)
 
 # 칸 교체 화면에 보여 줄 후보 수
 교체_후보_수 = 10
+
+_단계_수 = {2: "두", 3: "세", 4: "네", 5: "다섯"}
+_설명 = {
+    "알뜰형": "균형형과 점수 차이가 크지 않으면서 가장 저렴해요",
+    "가성비형": "쓰는 돈에 비해 점수가 가장 높아요",
+    "다른 조합": "평균 점수가 높은 순으로 더 고른 조합이에요",
+    "최저가 조합": "모든 단계를 채울 수 있는 가장 저렴한 조합이에요",
+}
 
 
 def slot_options(state: GraphState) -> list[dict]:
@@ -62,6 +71,16 @@ def _카드(칸: dict, 옵션: dict, 점수: dict, 메타: dict) -> dict:
     }
 
 
+def describe(label: str, 칸_수: int) -> str | None:
+    """조합 성격 이름(rules/bundle_pick.py)에 맞는 설명 한 줄. 모르는 이름이면 None."""
+    if label == "균형형":
+        수 = _단계_수.get(칸_수)
+        return f"{수} 단계 점수가 고르게 높아요" if 수 else "모든 단계 점수가 고르게 높아요"
+    if label.endswith(" 집중형"):
+        return f"{label.removesuffix(' 집중형')} 점수를 가장 높게 맞췄어요"
+    return _설명.get(label)
+
+
 async def bundle(state: GraphState) -> dict:
     칸들 = slot_options(state)
     총액 = ((state.get("query_spec") or {}).get("budget") or {}).get("total")
@@ -76,6 +95,7 @@ async def bundle(state: GraphState) -> dict:
     세트들 = [
         {
             "label": b["label"],
+            "description": describe(b["label"], len(b["picks"])),
             "total_price": b["total_price"],
             "over_budget_reason": b["over_budget_reason"],
             "items": [_카드(칸, 옵션, 점수, 메타) for 칸, 옵션 in b["picks"]],
