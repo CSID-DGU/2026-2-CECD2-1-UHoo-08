@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { X } from "lucide-react";
 import { getProductCompatibility, type ProductCompatibility } from "../../api/homeApi";
 import { getProductDetail } from "../../api/productApi";
 import AppLayout from "../../layouts/AppLayout";
 import { PageHeader } from "../../components/common/PageHeader";
+import { COMPAT_LEVEL } from "../../components/product/compatibility";
+import { ScheduleRows } from "../../components/product/ScheduleRows";
+import { beginSearchAnalysis, withDeadline } from "../../lib/searchAnalysis";
 
 /**
  * 함께 쓰기 주의 (시안 24). 상품 상세의 궁합 배너에서 [자세히]로 온다.
@@ -44,6 +47,27 @@ export function CompatibilityPage() {
 
   const pairs = value?.pairs ?? [];
 
+  // [대신 쓸 제품 보기]: 상품 상세의 "나와 맞는지 알아보기"와 같은 상품 평가를 시작한다.
+  // 평가 결과에 이 제품과 비슷한 대체 제품이 함께 온다.
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState("");
+  const startingRef = useRef(false);
+  async function showAlternatives() {
+    if (!productId || !productName || startingRef.current) return;
+    startingRef.current = true;
+    setStarting(true);
+    setStartError("");
+    try {
+      const { data } = await withDeadline(beginSearchAnalysis(productName, productId), 30_000);
+      navigate("/recommendation/loading", { state: { jobId: data.jobId, productName, productId } });
+    } catch {
+      setStartError("분석을 시작하지 못했어요. 잠시 후 다시 시도해주세요.");
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
+    }
+  }
+
   return (
     <AppLayout>
       <section className="min-h-screen bg-white px-5 pb-32 pt-10 text-slate-800">
@@ -78,15 +102,16 @@ export function CompatibilityPage() {
         {state === "ready" &&
           pairs.map((pair, index) => {
             const avoid = pair.level === "AVOID";
+            const level = COMPAT_LEVEL[pair.level];
             return (
               <article
                 key={`${pair.userProductId}-${pair.ingredientA}-${pair.ingredientB}`}
                 className={index > 0 ? "mt-8 border-t border-slate-100 pt-8" : "mt-6"}
               >
                 <span
-                  className={`rounded-md px-2 py-1 text-[11px] font-semibold ${avoid ? "bg-danger-50 text-danger-600" : "bg-warn-50 text-warn-700"}`}
+                  className={`rounded-md px-2 py-1 text-[11px] font-semibold ${level.tone}`}
                 >
-                  {avoid ? "피하기" : "주의"}
+                  {level.short}
                 </span>
                 <h2 className="mt-3 text-lg font-bold leading-7">{pair.title}</h2>
 
@@ -109,28 +134,20 @@ export function CompatibilityPage() {
 
                 <p className="mt-4 text-caption leading-6 text-slate-600">{pair.reason}</p>
 
-                {pair.schedule && (pair.schedule.morning || pair.schedule.evening || pair.schedule.tip) && (
+                {pair.schedule && (pair.schedule.morning || pair.schedule.evening) && (
                   <>
                     <h3 className="mt-6 text-body2 font-semibold">이렇게 쓰면 괜찮아요</h3>
-                    <ul className="mt-2 grid gap-2">
-                      {[
-                        { label: "아침", text: pair.schedule.morning, tone: "bg-primary-50 text-primary-700" },
-                        { label: "저녁", text: pair.schedule.evening, tone: "bg-primary-600 text-white" },
-                      ]
-                        .filter((row) => row.text)
-                        .map((row) => (
-                          <li key={row.label} className="flex items-center gap-3 rounded-xl border border-slate-200 p-2.5">
-                            <span className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold ${row.tone}`}>
-                              {row.label}
-                            </span>
-                            <span className="text-caption">{row.text}</span>
-                          </li>
-                        ))}
-                    </ul>
-                    {pair.schedule.tip && (
-                      <p className="mt-2 text-[11px] leading-5 text-slate-500">{pair.schedule.tip}</p>
-                    )}
+                    <div className="mt-2">
+                      <ScheduleRows
+                        morning={pair.schedule.morning ? [pair.schedule.morning] : []}
+                        evening={pair.schedule.evening ? [pair.schedule.evening] : []}
+                        tip={pair.schedule.tip}
+                      />
+                    </div>
                   </>
+                )}
+                {pair.schedule?.tip && !pair.schedule.morning && !pair.schedule.evening && (
+                  <p className="mt-3 text-[11px] leading-5 text-slate-500">{pair.schedule.tip}</p>
                 )}
               </article>
             );
@@ -140,15 +157,11 @@ export function CompatibilityPage() {
           <>
             <h2 className="mt-8 border-t border-slate-100 pt-6 text-body2 font-semibold">판단 근거</h2>
             <div className="mt-2 rounded-xl bg-primary-50 p-4">
-              {value?.basis.length ? (
-                value.basis.map((line) => (
-                  <p key={line} className="text-[11px] leading-5 text-slate-600">
-                    {line}
-                  </p>
-                ))
-              ) : (
-                <p className="text-[11px] leading-5 text-slate-600">성분표에 적힌 성분끼리만 비교해요.</p>
-              )}
+              {value?.basis.map((line) => (
+                <p key={line} className="text-[11px] leading-5 text-slate-600">
+                  {line}
+                </p>
+              ))}
               <p className="mt-1 text-[11px] leading-5 text-slate-500">
                 피부 반응은 사람마다 달라요. 참고로만 봐주세요.
               </p>
@@ -171,15 +184,17 @@ export function CompatibilityPage() {
           </button>
           <button
             type="button"
-            onClick={() =>
-              navigate("/search", {
-                state: { query: `${productName ?? "이 제품"} 대신 쓸 제품` },
-              })
-            }
-            className="h-14 rounded-xl bg-primary-600 text-body2 font-semibold text-white"
+            onClick={() => void showAlternatives()}
+            disabled={starting || !productName}
+            className="h-14 rounded-xl bg-primary-600 text-body2 font-semibold text-white disabled:opacity-60"
           >
-            대신 쓸 제품 보기
+            {starting ? "분석을 시작하는 중" : "대신 쓸 제품 보기"}
           </button>
+          {startError && (
+            <p role="alert" className="col-span-2 text-center text-[11px] text-danger-700">
+              {startError}
+            </p>
+          )}
         </div>
       )}
     </AppLayout>

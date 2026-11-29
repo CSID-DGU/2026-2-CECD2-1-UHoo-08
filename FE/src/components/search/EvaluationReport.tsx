@@ -2,6 +2,7 @@ import { Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { ResultItem } from "../../api/recommendationQueryApi";
 import { ProductThumbnail } from "../common/ProductThumbnail";
 import { BoldText } from "../common/BoldText";
+import { won as formatWon } from "../../lib/format";
 import { ScoreRadar } from "./ScoreRadar";
 import { mockItemSummary } from "../../mocks/unready";
 
@@ -42,8 +43,7 @@ const BADGE_LABEL: Record<string, string> = {
   TREND: "요즘 인기",
 };
 
-const won = (value: number | null) =>
-  value == null ? "가격 정보 없음" : `${value.toLocaleString("ko-KR")}원`;
+const won = (value: number | null) => formatWon(value, "가격 정보 없음");
 
 /**
  * "이 제품 어때?"(S1_EVALUATE) 결과 보고서.

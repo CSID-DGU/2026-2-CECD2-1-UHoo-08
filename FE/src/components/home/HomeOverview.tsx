@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, Check, ChevronRight, Droplets, Sun, Wind } from "lucide-react";
+import { AlertCircle, Check, ChevronRight } from "lucide-react";
 import { RecentlyViewed } from "./RecentlyViewed";
 import {
   getEnvironmentSummary,
@@ -12,9 +12,9 @@ import {
 } from "../../api/homeApi";
 import { apiErrorCode } from "../../api/recommendationQueryApi";
 import { ProductThumbnail } from "../common/ProductThumbnail";
-
-const won = (value: number | null) =>
-  value == null ? null : `${value.toLocaleString("ko-KR")}원`;
+import { COMPAT_LEVEL } from "../product/compatibility";
+import { EnvStatTiles } from "./EnvStatTiles";
+import { won } from "../../lib/format";
 
 export function HomeOverview() {
   const navigate = useNavigate();
@@ -214,7 +214,6 @@ function EnvironmentCard({
   onRetry: () => void;
 }) {
   const summary = value && typeof value === "object" ? value : null;
-  const stats = summary?.stats;
   const missing = summary?.conditions.filter((condition) => !condition.covered) ?? [];
   const covered = summary?.conditions.filter((condition) => condition.covered) ?? [];
   return (
@@ -263,22 +262,8 @@ function EnvironmentCard({
         </div>
       ) : (
         <>
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            {[
-              { label: "자외선 6+", value: stats ? `${stats.uvHighDays}일` : "—", Icon: Sun },
-              { label: "미세먼지 나쁨", value: stats ? `${stats.dustBadDays}일` : "—", Icon: Wind },
-              {
-                label: "평균 습도",
-                value: stats?.avgHumidity != null ? `${stats.avgHumidity}%` : "—",
-                Icon: Droplets,
-              },
-            ].map(({ label, value: text, Icon }) => (
-              <div key={label} className="rounded-xl bg-surface-tint px-1 py-2 text-center">
-                <Icon className="mx-auto mb-1 h-4 w-4 text-primary-400" aria-hidden="true" />
-                <p className="text-[11px] text-gray-400">{label}</p>
-                <p className="mt-0.5 text-base font-bold tabular-nums text-gray-500">{text}</p>
-              </div>
-            ))}
+          <div className="mt-2">
+            <EnvStatTiles stats={summary?.stats ?? null} compact />
           </div>
           <div className="mt-3 border-t border-dashed border-line-tint pt-3">
             <p className="text-[11px] font-semibold text-gray-500">지금 루틴에 비어 있는 것</p>
@@ -328,12 +313,12 @@ function RoutineSummary({ routine, onOpen }: { routine: RoutineCheck; onOpen: ()
     <div className="mt-2">
       <div className="flex flex-wrap gap-1.5">
         {[
-          { label: "괜찮아요", value: routine.counts.ok, tone: "bg-ok-50 text-ok-700" },
-          { label: "나눠 쓰기", value: routine.counts.separate, tone: "bg-warn-50 text-warn-600" },
-          { label: "피하기", value: routine.counts.avoid, tone: "bg-danger-50 text-danger-600" },
+          { ...COMPAT_LEVEL.OK, value: routine.counts.ok },
+          { ...COMPAT_LEVEL.SEPARATE, value: routine.counts.separate },
+          { ...COMPAT_LEVEL.AVOID, value: routine.counts.avoid },
         ].map((item) => (
-          <span key={item.label} className={`rounded-md px-2 py-1 text-[11px] font-semibold ${item.tone}`}>
-            {item.label} {item.value}쌍
+          <span key={item.short} className={`rounded-md px-2 py-1 text-[11px] font-semibold ${item.tone}`}>
+            {item.short} {item.value}쌍
           </span>
         ))}
       </div>
@@ -352,7 +337,7 @@ function RoutineSummary({ routine, onOpen }: { routine: RoutineCheck; onOpen: ()
               {worst.a.name} × {worst.b.name}
             </span>
             <span className="block truncate text-[11px] text-gray-400">
-              {worst.level === "AVOID" ? "같이 쓰지 마세요" : "시간대를 나눠 쓰세요"}
+              {COMPAT_LEVEL[worst.level].label}
               {routine.replacement?.items.length ? " · 대신 쓸 제품을 골라뒀어요" : ""}
             </span>
           </span>

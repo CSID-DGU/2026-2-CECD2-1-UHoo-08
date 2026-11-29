@@ -6,19 +6,15 @@ import AppLayout from "../../layouts/AppLayout";
 import { BottomNav } from "../../components/common/BottomNav";
 import { PageHeader } from "../../components/common/PageHeader";
 import { ProductThumbnail } from "../../components/common/ProductThumbnail";
+import { COMPAT_LEVEL } from "../../components/product/compatibility";
+import { ScheduleRows } from "../../components/product/ScheduleRows";
+import { won } from "../../lib/format";
 
 type Pair = RoutineCheck["pairs"][number];
 
-const LEVEL = {
-  AVOID: { label: "같이 쓰지 마세요", tone: "bg-danger-50 text-danger-600", mark: "×" },
-  SEPARATE: { label: "시간대를 나눠 쓰세요", tone: "bg-warn-50 text-warn-700", mark: "!" },
-  OK: { label: "같이 써도 괜찮아요", tone: "bg-ok-50 text-ok-700", mark: "✓" },
-} as const;
 
 const ORDER = { AVOID: 0, SEPARATE: 1, OK: 2 } as const;
 
-const won = (value: number | null) =>
-  value == null ? null : `${value.toLocaleString("ko-KR")}원`;
 
 /**
  * 내 루틴 점검 (시안 23). 홈의 루틴 점검 카드와 보유 화장품의 충돌 배너에서 온다.
@@ -117,13 +113,13 @@ export function RoutineCheckPage() {
 
             <div className="mt-4 grid grid-cols-3 gap-2">
               {[
-                { label: "괜찮아요", value: routine.counts.ok, tone: "bg-ok-50 text-ok-700" },
-                { label: "나눠 쓰기", value: routine.counts.separate, tone: "bg-warn-50 text-warn-700" },
-                { label: "피하기", value: routine.counts.avoid, tone: "bg-danger-50 text-danger-600" },
+                { ...COMPAT_LEVEL.OK, value: routine.counts.ok },
+                { ...COMPAT_LEVEL.SEPARATE, value: routine.counts.separate },
+                { ...COMPAT_LEVEL.AVOID, value: routine.counts.avoid },
               ].map((item) => (
-                <div key={item.label} className={`rounded-xl py-3 text-center ${item.tone}`}>
+                <div key={item.short} className={`rounded-xl py-3 text-center ${item.tone}`}>
                   <p className="text-xl font-bold tabular-nums">{item.value}쌍</p>
-                  <p className="text-[11px]">{item.label}</p>
+                  <p className="text-[11px]">{item.short}</p>
                 </div>
               ))}
             </div>
@@ -161,31 +157,12 @@ export function RoutineCheckPage() {
             {routine.schedule && (routine.schedule.morning.length > 0 || routine.schedule.evening.length > 0) && (
               <>
                 <h2 className="mt-6 text-body2 font-semibold">이렇게 나눠 보세요</h2>
-                <div className="mt-2 rounded-xl border border-slate-200 p-3">
-                  {[
-                    { label: "아침", items: routine.schedule.morning, tone: "bg-primary-50 text-primary-700" },
-                    { label: "저녁", items: routine.schedule.evening, tone: "bg-primary-600 text-white" },
-                  ].map((row) => (
-                    <div key={row.label} className="flex items-start gap-2 py-1.5">
-                      <span className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${row.tone}`}>
-                        {row.label}
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {row.items.length ? (
-                          row.items.map((name) => (
-                            <span key={name} className="rounded-lg border border-slate-200 px-2 py-1 text-[11px]">
-                              {name}
-                            </span>
-                          ))
-                        ) : (
-                          <span className="py-1 text-[11px] text-slate-400">없음</span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                  {routine.schedule.tip && (
-                    <p className="mt-1 text-[11px] leading-5 text-slate-500">{routine.schedule.tip}</p>
-                  )}
+                <div className="mt-2">
+                  <ScheduleRows
+                    morning={routine.schedule.morning}
+                    evening={routine.schedule.evening}
+                    tip={routine.schedule.tip}
+                  />
                 </div>
               </>
             )}
@@ -212,7 +189,7 @@ function PairCard({
   replacement: RoutineCheck["replacement"];
   onOpenProduct: (productId: string) => void;
 }) {
-  const level = LEVEL[pair.level];
+  const level = COMPAT_LEVEL[pair.level];
   const avoid = pair.level === "AVOID";
   return (
     <div className={`rounded-xl border p-3.5 ${avoid ? "border-danger-200" : "border-slate-200"}`}>

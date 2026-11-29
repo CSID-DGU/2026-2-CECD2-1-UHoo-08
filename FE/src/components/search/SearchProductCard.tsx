@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Heart, Star, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Heart, Star } from "lucide-react";
+import { FeedbackButtons } from "../recommendation/FeedbackButtons";
 import { ResultBadges, type CardBadge } from "./ResultBadges";
 import type { AiSearchProduct } from "../../api/productApi";
 import { ProductThumbnail } from "../common/ProductThumbnail";
@@ -52,8 +53,9 @@ export function SearchProductCard({ product, rank, rankLabel, personalization, r
   return <article className="relative min-w-0 [container-type:inline-size]">
     <button type="button" onClick={onOpen} aria-label={`${product.name} 상세 보기`} className="block w-full rounded-xl text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-600">
       <div className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-[14px] bg-surface-tint">
-        {split ? <span className="absolute left-2 top-2 z-10 rounded-md border border-warn-400 bg-warn-50 px-2 py-0.5 text-[11px] font-semibold text-warn-700">나눠 쓰기</span> : <span className="absolute left-3 top-3 z-10 text-xs font-semibold text-slate-500">{rank}</span>}
-        {rankLabel && <span className="absolute right-2 top-2 z-10 max-w-[calc(100%-40px)] rounded-md bg-white px-2 py-1 text-[11px] font-medium text-primary-700 shadow-sm">{rankLabel}</span>}
+        {split ? <span className="absolute left-2 top-2 z-10 rounded-md border border-warn-400 bg-warn-50 px-2 py-0.5 text-[11px] font-semibold text-warn-700">나눠 쓰기</span> : (rankLabel && /위$/.test(rankLabel) ? null : <span className="absolute left-3 top-3 z-10 text-xs font-semibold text-slate-500">{rank}</span>)}
+        {rankLabel && /위$/.test(rankLabel) && <span className="absolute left-2 top-2 z-10 rounded-md bg-primary-600 px-2 py-0.5 text-[11px] font-semibold text-white">{rankLabel}</span>}
+        {rankLabel && !/위$/.test(rankLabel) && <span className="absolute right-2 top-2 z-10 max-w-[calc(100%-40px)] rounded-md bg-white px-2 py-1 text-[11px] font-medium text-primary-700 shadow-sm">{rankLabel}</span>}
         {product.imageUrl ? <img src={product.imageUrl} alt="" loading={rank <= 2 ? "eager" : "lazy"} className="h-full w-full object-contain p-4" /> : <ProductThumbnail className="h-full w-full bg-surface-tint" shape={product.name.includes("쿠션") ? "cushion" : "bottle"} />}
       </div>
       <p className="mt-2.5 truncate text-[11px] tracking-wide text-slate-500">{product.brand}</p>
@@ -72,13 +74,7 @@ export function SearchProductCard({ product, rank, rankLabel, personalization, r
       {summary ? <p className="mt-1.5 line-clamp-2 text-[11px] leading-4 text-slate-600"><BoldText text={summary} boldClassName="font-semibold text-primary-700" /></p>
         : reason && <p className="mt-1.5 line-clamp-2 text-[11px] leading-4 text-slate-500">{reason}</p>}
     </button>
-    {onFeedback && <div className="mt-1.5 flex min-h-8 items-center justify-between gap-1 text-[11px] text-slate-500">
-      <span>{feedbackSent ? "의견을 보냈어요" : "이 추천 어때요?"}</span>
-      <span className="flex">
-        <button type="button" onClick={() => onFeedback(true)} aria-label={`${product.name} 좋아요`} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-50"><ThumbsUp aria-hidden="true" className="h-4 w-4" /></button>
-        <button type="button" onClick={() => onFeedback(false)} aria-label={`${product.name} 별로예요`} className="grid h-8 w-8 place-items-center rounded-lg hover:bg-slate-50"><ThumbsDown aria-hidden="true" className="h-4 w-4" /></button>
-      </span>
-    </div>}
+    {onFeedback && <FeedbackButtons name={product.name} sent={feedbackSent} onFeedback={onFeedback} className="mt-1.5" />}
     {onToggleSaved && <button type="button" onClick={() => void toggleSaved()} disabled={pending} aria-label={`${product.name} 관심 상품`} aria-pressed={saved} className={`absolute right-2 top-[calc(100cqw-48px)] grid h-10 w-10 place-items-center rounded-full bg-white shadow-sm disabled:opacity-50 ${saved ? "text-primary-600" : "text-slate-500"}`}>
       <Heart aria-hidden="true" className="h-[18px] w-[18px]" fill={saved ? "currentColor" : "none"} strokeWidth={1.7} />
     </button>}

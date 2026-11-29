@@ -91,6 +91,10 @@ export interface QueryResult {
     basisLabel: string | null;
     conditions: string[];
     notice: string | null;
+    /** notice 아래 설명 한 줄. 지금은 가성비 질의에만 온다 */
+    noticeDetail?: string | null;
+    /** 가성비를 찾는 질의면 true. 화면이 목록형 카드로 그린다 */
+    valueSeeking?: boolean;
   } | null;
   appliedPreference: { text: string; changeId: string | null } | null;
   items: ResultItem[];
@@ -115,6 +119,8 @@ export interface Bundle {
   type: string | null;
   /** "균형형", "알뜰형" 같은 성격 이름 */
   label: string;
+  /** 이름 옆 설명 한 줄(AI). 칸을 바꾸면 서버가 null 로 지운다. 예전 응답에는 필드가 없다 */
+  description?: string | null;
   total: number;
   /** 예산 - 합계. 예산이 없으면 null, 넘었으면 음수 */
   remaining: number | null;
@@ -159,6 +165,8 @@ export interface AlternativeItem {
   price: number | null;
   /** 0~1. AI 가 점수에 유사도를 넣었을 때만 */
   similarity: number | null;
+  /** AI 값이 없으면 상품 이미지. 둘 다 없으면 null */
+  imageUrl?: string | null;
   totalScore: number | null;
 }
 
@@ -167,6 +175,8 @@ export interface SimilarUserProduct {
   name: string;
   brand: string;
   price: number | null;
+  /** AI 값이 없으면 상품 이미지. 둘 다 없으면 null */
+  imageUrl?: string | null;
 }
 
 export interface RefinementOptions {

@@ -27,7 +27,6 @@ import {
   requestQuery,
   requestRefinement,
   revertPreferenceChange,
-  submitFeedback,
   type ClarifyField,
   type QueryResult,
   type RecommendationBasis,
@@ -37,15 +36,15 @@ import {
 } from "../../api/recommendationQueryApi";
 import {
   addWishlist,
+  addWishlistSet,
   deleteWishlist,
   getWishlists,
 } from "../../api/wishlistApi";
 import { BottomNav } from "../../components/common/BottomNav";
 import { ClarifyForm } from "../../components/recommendation/ClarifyForm";
-import {
-  RecommendationFeedbackSheet,
-  type FeedbackValue,
-} from "../../components/recommendation/RecommendationFeedbackSheet";
+import { RecommendationFeedbackSheet } from "../../components/recommendation/RecommendationFeedbackSheet";
+import { useResultFeedback } from "../../components/recommendation/useResultFeedback";
+import { josa } from "../../lib/format";
 import {
   DEFAULT_OTHER_PROFILE,
   OtherProfileForm,
@@ -63,6 +62,7 @@ import {
 import { AnalysisLoading, type AnalysisStep } from "../../components/recommendation/AnalysisLoading";
 import { SearchEntry } from "../../components/search/SearchEntry";
 import { SearchProductCard } from "../../components/search/SearchProductCard";
+import { ValueProductRow } from "../../components/search/ValueProductRow";
 import { SearchTopBar } from "../../components/search/SearchTopBar";
 import { RelatedProductRow } from "../../components/search/RelatedProductRow";
 import { BundleResult } from "../../components/search/BundleResult";
@@ -294,16 +294,13 @@ function SearchResultContent() {
   } | null>(null);
   const [historyError, setHistoryError] = useState("");
 
-  const [feedbackTarget, setFeedbackTarget] = useState<{
-    item: ResultItem;
-    liked: boolean;
-  } | null>(null);
-  const [feedbackSending, setFeedbackSending] = useState(false);
-  const [feedbackError, setFeedbackError] = useState("");
-  const [feedbackSent, setFeedbackSent] = useState<Record<string, true>>({});
   const [toast, setToast] = useState("");
   // 피드백으로 가중치가 바뀌었으면 알림에서 바로 되돌릴 수 있게 둔다.
   const [toastChangeId, setToastChangeId] = useState<string | null>(null);
+  const feedback = useResultFeedback(jobId, (data) => {
+    setToastChangeId(data?.changeId ?? null);
+    setToast(data?.message || "의견을 다음 추천에 반영할게요");
+  });
   // 되돌린 가중치 변경. 같은 변경을 다시 되돌리지 않게 버튼을 숨긴다.
   const [revertedChanges, setRevertedChanges] = useState<Record<string, true>>({});
   const [reverting, setReverting] = useState<string | null>(null);
@@ -372,16 +369,10 @@ function SearchResultContent() {
       active = false;
     };
   }, []);
-  /** 예산 세트의 [이 조합 담기]. 담기 API 가 없어 아직 찜하지 않은 제품만 찜 목록에 담는다 */
-  async function saveAllToWishlist(productIds: string[]) {
-    let ids = wishlistIds ?? (await loadWishlistIds());
-    for (const productId of productIds) {
-      if (ids[productId]) continue;
-      const { data } = await addWishlist(productId);
-      if (!data?.wishlistId) throw new Error("INVALID_WISHLIST_RESPONSE");
-      ids = { ...ids, [productId]: data.wishlistId };
-    }
-    setWishlistIds(ids);
+  /** 예산 세트의 [이 조합 담기]. 그 조합을 세트로 찜한다(이미 찜했으면 있던 세트를 돌려준다) */
+  async function saveBundle(bundleIndex: number) {
+    if (!jobId) return;
+    await addWishlistSet(jobId, bundleIndex);
   }
 
   async function toggleWishlist(productId: string) {
@@ -636,7 +627,7 @@ function SearchResultContent() {
     deleteSearchView(cacheKey);
     setBaseQuery((display ?? text).trim());
     setBasis(nextBasis);
-    setFeedbackSent({});
+    feedback.reset();
     setHistoryEntries([]);
     setRefineInfo(null);
     setSheet(null);
@@ -771,7 +762,7 @@ function SearchResultContent() {
     const current = ++version.current;
     setRefineInfo({ added: selected, before: conditions });
     setSheet(null);
-    setFeedbackSent({});
+    feedback.reset();
     setStep("조건을 더해 후보를 다시 찾고 있어요");
     setProgress(null);
     setStatusScenario("S7_REFINE");
@@ -833,38 +824,13 @@ function SearchResultContent() {
       const { data } = await getQueryResult(targetJobId);
       if (current !== version.current) return;
       setJobId(targetJobId);
-      setFeedbackSent({});
+      feedback.reset();
       setRefineInfo(null);
       showResult(data);
     } catch (error) {
       if (current !== version.current) return;
       setError(errorMessage(error, "이전 결과를 불러오지 못했어요."));
       setPhase("error");
-    }
-  }
-
-  async function sendFeedback(value: FeedbackValue) {
-    if (!jobId || !feedbackTarget) return;
-    setFeedbackSending(true);
-    setFeedbackError("");
-    try {
-      const { data } = await submitFeedback(jobId, {
-        productId: feedbackTarget.item.productId,
-        vote: value.liked ? "UP" : "DOWN",
-        reasonTags:
-          value.liked || !value.reasons.length ? undefined : value.reasons,
-      });
-      setFeedbackSent((previous) => ({
-        ...previous,
-        [feedbackTarget.item.productId]: true,
-      }));
-      setFeedbackTarget(null);
-      setToastChangeId(data?.changeId ?? null);
-      setToast(data?.message || "의견을 다음 추천에 반영할게요");
-    } catch {
-      setFeedbackError("피드백을 보내지 못했어요. 다시 시도해주세요.");
-    } finally {
-      setFeedbackSending(false);
     }
   }
 
@@ -882,7 +848,7 @@ function SearchResultContent() {
       setSwitching(false);
       setBasis(next);
       setJobId(cached.jobId);
-      setFeedbackSent({});
+      feedback.reset();
       setError("");
       setResult(cached);
       setPhase("done");
@@ -1152,12 +1118,11 @@ function SearchResultContent() {
                 aria-busy={switching}
                 className={`transition-opacity ${switching ? "pointer-events-none opacity-50" : ""}`}
               >
-                {ready && basis === "OTHER" && otherProfile && (
+                {ready && result?.basis === "OTHER" && otherProfile && (
                   <div className="mt-4 rounded-xl border border-primary-150 bg-primary-50 p-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-caption font-semibold text-primary-700">
-                        {result?.summary?.basisLabel ||
-                          `${otherProfile.recipient} 기준으로 골랐어요`}
+                        {`${otherProfile.recipient} 기준으로 골랐어요`}
                       </p>
                       <button
                         type="button"
@@ -1178,7 +1143,7 @@ function SearchResultContent() {
                       ))}
                     </div>
                     <p className="mt-2 text-[11px] text-slate-500">
-                      모르는 항목은 순한 쪽으로 잡았어요
+                      고르지 않은 항목은 빼고 찾았어요
                     </p>
                   </div>
                 )}
@@ -1194,7 +1159,13 @@ function SearchResultContent() {
                       <div className="flex items-start justify-between gap-2">
                         <p className="text-caption font-semibold text-primary-700">
                           {added.length
-                            ? `${added.map((label) => `‘${label}’`).join("와 ")}를 더했어요`
+                            ? `${added
+                                .map((label, index) =>
+                                  index < added.length - 1
+                                    ? `‘${label}’${josa(label, "과", "와")} `
+                                    : `‘${label}’${josa(label, "을", "를")}`,
+                                )
+                                .join("")} 더했어요`
                             : "조건을 더한 결과예요"}
                         </p>
                         <button
@@ -1225,9 +1196,34 @@ function SearchResultContent() {
                   );
                 })()}
                 {ready && result?.summary?.notice && (
-                  <p className="mt-4 rounded-xl bg-primary-50 p-3 text-[11px] leading-5 text-primary-600">
-                    {result.summary.notice}
-                  </p>
+                  result.summary.noticeDetail || result.summary.valueSeeking ? (
+                    <div className="mt-4 rounded-xl border border-primary-150 bg-primary-50 p-3.5">
+                      <p className="text-caption font-semibold text-primary-700">
+                        {result.summary.notice}
+                      </p>
+                      {result.summary.noticeDetail && (
+                        <p className="mt-1 text-[11px] leading-5 text-slate-600">
+                          {result.summary.noticeDetail}
+                        </p>
+                      )}
+                      {conditions.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {conditions.map((chip, index) => (
+                            <span
+                              key={`${index}-${chip}`}
+                              className="rounded-md bg-white px-2 py-1 text-[11px] font-semibold text-primary-600"
+                            >
+                              {chip}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-4 rounded-xl bg-primary-50 p-3 text-[11px] leading-5 text-primary-600">
+                      {result.summary.notice}
+                    </p>
+                  )
                 )}
                 {ready && result?.appliedPreference?.text && (() => {
                   const changeId = result.appliedPreference.changeId;
@@ -1256,14 +1252,11 @@ function SearchResultContent() {
                 {evaluation && (
                   <EvaluationReport
                     item={items[0]}
-                    feedbackSent={Boolean(feedbackSent[items[0].productId])}
+                    feedbackSent={Boolean(feedback.sent[items[0].productId])}
                     onFeedback={
                       mockResult
                         ? undefined
-                        : (liked) => {
-                            setFeedbackError("");
-                            setFeedbackTarget({ item: items[0], liked });
-                          }
+                        : (liked) => feedback.open(items[0], liked)
                     }
                     onOpen={() =>
                       openProduct({
@@ -1305,16 +1298,40 @@ function SearchResultContent() {
                     {result?.excluded && result.excluded.count > 0 && (
                       <ExcludedNotice excluded={result.excluded} />
                     )}
-                    {basis === "POPULAR" && (
+                    {result?.basis === "POPULAR" && (
                       <div className="mt-3 rounded-xl bg-primary-50 px-3.5 py-3">
                         <p className="text-caption font-semibold text-primary-700">
                           내 피부는 반영하지 않은 순서예요
                         </p>
                         <p className="mt-0.5 text-[11px] text-slate-500">
-                          평점과 최근 구매·조회 수만 보고 줄 세웠어요
+                          평점과 후기 수만 보고 줄 세웠어요
                         </p>
                       </div>
                     )}
+                    {result?.summary?.valueSeeking ? (
+                      <div className="mt-3 grid gap-2">
+                        {items.map((item) => (
+                          <ValueProductRow
+                            key={item.productId}
+                            item={item}
+                            feedbackSent={Boolean(feedback.sent[item.productId])}
+                            onFeedback={
+                              mockResult
+                                ? undefined
+                                : (liked) => feedback.open(item, liked)
+                            }
+                            onOpen={() =>
+                              openProduct({
+                                id: item.productId,
+                                name: item.name,
+                                brand: item.brand,
+                                imageUrl: item.imageUrl,
+                              })
+                            }
+                          />
+                        ))}
+                      </div>
+                    ) : (
                     <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5">
                       {items.map((item, index) => (
                         <SearchProductCard
@@ -1323,7 +1340,7 @@ function SearchResultContent() {
                           rank={index + 1}
                           rankLabel={
                             rankLabel(item) ??
-                            (basis === "POPULAR" ? `${index + 1}위` : null)
+                            (result?.basis === "POPULAR" ? `${index + 1}위` : null)
                           }
                           personalization={item.totalScore}
                           rating={item.rating}
@@ -1331,16 +1348,13 @@ function SearchResultContent() {
                           reason={item.reason}
                           summary={item.summary || mockItemSummary(item.breakdown)}
                           badges={item.badges}
-                          feedbackSent={Boolean(feedbackSent[item.productId])}
+                          feedbackSent={Boolean(feedback.sent[item.productId])}
                           saved={Boolean(wishlistIds?.[item.productId])}
                           onToggleSaved={() => toggleWishlist(item.productId)}
                           onFeedback={
                             mockResult
                               ? undefined
-                              : (liked) => {
-                                  setFeedbackError("");
-                                  setFeedbackTarget({ item, liked });
-                                }
+                              : (liked) => feedback.open(item, liked)
                           }
                           onOpen={() =>
                             openProduct({
@@ -1353,13 +1367,14 @@ function SearchResultContent() {
                         />
                       ))}
                     </div>
+                    )}
                   </>
                 )}
                 {bundleResult && result?.bundles && jobId && (
                   <BundleResult
                     jobId={jobId}
                     bundles={result.bundles}
-                    onSaveAll={isMockJob(jobId) ? undefined : saveAllToWishlist}
+                    onSave={isMockJob(jobId) ? undefined : saveBundle}
                     onChange={(updated) =>
                       setResult((previous) =>
                         previous
@@ -1396,6 +1411,7 @@ function SearchResultContent() {
                         name: p.name,
                         brand: p.brand,
                         price: p.price,
+                        imageUrl: p.imageUrl ?? null,
                       }))}
                       onOpen={(p) =>
                         openProduct({ id: p.productId, name: p.name, brand: p.brand })
@@ -1414,6 +1430,7 @@ function SearchResultContent() {
                         name: p.name,
                         brand: p.brand,
                         price: p.price,
+                        imageUrl: p.imageUrl ?? null,
                         tag:
                           p.similarity != null
                             ? `유사도 ${Math.round(p.similarity * 100)}%`
@@ -1575,20 +1592,20 @@ function SearchResultContent() {
           </div>
         </div>
       )}
-      {feedbackTarget && (
+      {feedback.target && (
         <RecommendationFeedbackSheet
           product={{
-            name: feedbackTarget.item.name,
-            brand: feedbackTarget.item.brand,
-            imageUrl: feedbackTarget.item.imageUrl,
-            price: feedbackTarget.item.price,
-            score: feedbackTarget.item.totalScore,
+            name: feedback.target.item.name,
+            brand: feedback.target.item.brand,
+            imageUrl: feedback.target.item.imageUrl,
+            price: feedback.target.item.price,
+            score: feedback.target.item.totalScore,
           }}
-          initialLiked={feedbackTarget.liked}
-          submitting={feedbackSending}
-          error={feedbackError}
-          onClose={() => setFeedbackTarget(null)}
-          onSubmit={(value) => void sendFeedback(value)}
+          initialLiked={feedback.target.liked}
+          submitting={feedback.sending}
+          error={feedback.error}
+          onClose={feedback.close}
+          onSubmit={(value) => void feedback.send(value)}
         />
       )}
     </AppLayout>

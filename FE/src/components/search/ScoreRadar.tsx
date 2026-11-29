@@ -4,14 +4,15 @@
  */
 export function ScoreRadar({
   rows,
-  size = 220,
+  size = 260,
 }: {
   rows: { key: string; label: string; ratio: number }[];
   size?: number;
 }) {
   if (rows.length < 3) return null;
   const center = size / 2;
-  const radius = size / 2 - 40;
+  // 좌우 글자("예산 적합" 등)가 잘리지 않게 바깥 여백을 넉넉히 둔다
+  const radius = size / 2 - 62;
   const angle = (index: number) => -Math.PI / 2 + (index * 2 * Math.PI) / rows.length;
   const point = (index: number, ratio: number) => {
     const r = radius * Math.max(0, Math.min(1, ratio));
@@ -24,7 +25,7 @@ export function ScoreRadar({
   return (
     <svg
       viewBox={`0 0 ${size} ${size}`}
-      className="mx-auto block w-full max-w-[260px]"
+      className="mx-auto block w-full max-w-[300px]"
       role="img"
       aria-label={rows.map((row) => `${row.label} ${Math.round(row.ratio * 100)}%`).join(", ")}
     >
@@ -54,7 +55,7 @@ export function ScoreRadar({
         return <circle key={row.key} cx={x} cy={y} r={3} fill="var(--color-primary-600)" />;
       })}
       {rows.map((row, index) => {
-        const [x, y] = point(index, 1.22);
+        const [x, y] = point(index, 1.2);
         const cos = Math.cos(angle(index));
         const anchor = Math.abs(cos) < 0.2 ? "middle" : cos > 0 ? "start" : "end";
         return (

@@ -13,6 +13,7 @@ import AppLayout from "../../layouts/AppLayout";
 import { BottomNav } from "../../components/common/BottomNav";
 import { PageHeader } from "../../components/common/PageHeader";
 import { SearchProductCard } from "../../components/search/SearchProductCard";
+import { EnvStatTiles } from "../../components/home/EnvStatTiles";
 
 type LoadState = "loading" | "ready" | "no-region" | "error";
 
@@ -51,7 +52,6 @@ export function EnvironmentRecommendPage() {
     };
   }, [attempt]);
 
-  const stats = summary?.stats;
   const items = reco?.result?.items ?? [];
   const missing = reco?.missingConditions ?? [];
   const covered = reco?.coveredConditions ?? [];
@@ -105,22 +105,8 @@ export function EnvironmentRecommendPage() {
               <p className="text-caption font-semibold text-primary-700">
                 최근 4주 환경을 근거로 골랐어요
               </p>
-              <div className="mt-3 grid grid-cols-3 gap-2">
-                {[
-                  { label: "자외선 높은 날", value: stats ? `${stats.uvHighDays}일` : "—" },
-                  { label: "미세먼지 나쁜 날", value: stats ? `${stats.dustBadDays}일` : "—" },
-                  {
-                    label: "평균 습도",
-                    value: stats?.avgHumidity != null ? `${stats.avgHumidity}%` : "—",
-                  },
-                ].map((item) => (
-                  <div key={item.label} className="rounded-xl bg-white px-1 py-2.5 text-center">
-                    <p className="text-[11px] text-slate-500">{item.label}</p>
-                    <p className="mt-0.5 text-base font-bold tabular-nums text-slate-800">
-                      {item.value}
-                    </p>
-                  </div>
-                ))}
+              <div className="mt-3">
+                <EnvStatTiles stats={summary?.stats ?? null} tone="white" />
               </div>
             </div>
 

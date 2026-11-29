@@ -15,6 +15,7 @@ import type { EnvironmentResponse } from "../../kiosk/lib/types";
 import AppLayout from "../../layouts/AppLayout";
 import { BottomNav } from "../../components/common/BottomNav";
 import { RegionSheet } from "../../components/home/RegionSheet";
+import { EnvStatTiles } from "../../components/home/EnvStatTiles";
 
 type SummaryState = "loading" | "ready" | "no-region" | "error";
 
@@ -188,20 +189,10 @@ function TrendChart({ trend }: { trend: EnvironmentDaily }) {
 
 /** 4주 누적 요약과, 그 환경이 요구하는 제품 조건을 지금 루틴이 채우는지. */
 function SummarySection({ summary }: { summary: EnvironmentSummary }) {
-  const stats = [
-    { label: "자외선 높은 날", value: summary.stats ? `${summary.stats.uvHighDays}일` : "—" },
-    { label: "미세먼지 나쁜 날", value: summary.stats ? `${summary.stats.dustBadDays}일` : "—" },
-    { label: "평균 습도", value: summary.stats?.avgHumidity != null ? `${summary.stats.avgHumidity}%` : "—" },
-  ];
   return <section className="mt-5" aria-labelledby="environment-summary-title">
     <h2 id="environment-summary-title" className="text-sm font-semibold text-gray-500">최근 4주 정리</h2>
     <p className="mt-0.5 text-[11px] text-gray-300">{summary.periodStart.slice(5).replace("-", ".")} ~ {summary.periodEnd.slice(5).replace("-", ".")} · 기록 {summary.dayCount}일</p>
-    <div className="mt-2 grid grid-cols-3 gap-2">
-      {stats.map(item => <div key={item.label} className="rounded-xl bg-primary-50 px-1 py-2.5 text-center">
-        <p className="text-[11px] text-gray-400">{item.label}</p>
-        <p className="mt-0.5 text-base font-bold text-gray-500">{item.value}</p>
-      </div>)}
-    </div>
+    <div className="mt-2"><EnvStatTiles stats={summary.stats} tone="soft" /></div>
     {summary.seasonChange && <div className="mt-3 rounded-xl bg-warn-50 p-3">
       <p className="text-xs font-semibold text-warn-700">{summary.seasonChange.title}</p>
       <p className="mt-1 text-[11px] leading-5 text-warn-700">{summary.seasonChange.message}</p>
