@@ -229,3 +229,13 @@ python -m eval.run_compose_eval --rule --runs 1                                 
 
 카드마다 LLM 문장이 실제로 쓰였는지, 쓰인 문장에 근거와 다른 가격, 수치, 성분이 있는지, 시간과 비용을
 잰다(`eval/compose_metrics.py`). 측정 규칙은 연습용(dev)을 보고만 고치고, 리포트 수치는 시험용(test)으로 낸다.
+
+문장이 더 나은지는 사람이 본다. 저장해 둔 실행 결과로, 모델 이름을 가리고 문장을 나란히 놓은 시트를 만든다.
+
+```bash
+python -m eval.compose_sheet make                                    # 시트(sheet.md)와 답 양식(answers_template.csv)을 만든다
+python -m eval.compose_sheet tally <폴더>/answers_*.csv              # 평가자들이 채운 답을 모아 표로 낸다
+```
+
+평가자는 답 양식을 `answers_<이름>.csv` 로 복사해 채운다. 어느 글자가 어느 모델인지는 추천마다 섞고,
+그 순서는 묶음 id 와 씨앗 값으로 정해진다. 글자와 모델을 잇는 표는 파일로 두지 않는다.
