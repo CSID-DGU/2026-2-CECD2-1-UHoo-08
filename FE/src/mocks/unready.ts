@@ -13,6 +13,7 @@
  */
 import type { Bundle, BundleSlotOptions, QueryResult } from "../api/recommendationQueryApi";
 import s6Bundle from "./recommendationV2/s6_bundle.json";
+import { josa } from "../lib/format";
 
 export const MOCK_UNREADY = import.meta.env.VITE_MOCK_UNREADY === "true";
 
@@ -21,18 +22,36 @@ export const isMockJob = (jobId: string | null | undefined) => Boolean(jobId?.st
 
 // ── 공통 ─────────────────────────────────────────────────────────────────
 
+/**
+ * 점수 한 줄 요약(items[].summary)의 목데이터. 서버 값이 없고 목데이터 모드일 때만 쓴다.
+ * 점수 내역에서 가장 높은 항목과 가장 낮은 항목으로 만든다.
+ */
+export function mockItemSummary(
+  breakdown: { label: string; score: number; weight: number }[] | null,
+): string | null {
+  if (!MOCK_UNREADY) return null;
+  const rows = (breakdown ?? []).filter((row) => row.weight > 0);
+  if (rows.length < 2) return null;
+  const sorted = [...rows].sort((a, b) => b.score - a.score);
+  const best = sorted[0];
+  const worst = sorted[sorted.length - 1];
+  return `**${best.label}**${josa(best.label, "이", "가")} 가장 높고 **${worst.label}**${josa(worst.label, "은", "는")} 조금 아쉬워요`;
+}
+
+
 // ── 예산 세트 (s6_bundle.json) ───────────────────────────────────────────
 
 const BUDGET = s6Bundle.query.budgetTotal;
 
 type AiBundleItem = (typeof s6Bundle.bundles)[number]["items"][number];
 
-function toBundle(label: string, items: AiBundleItem[], index: number): Bundle {
+function toBundle(label: string, items: AiBundleItem[], index: number, description: string | null = null): Bundle {
   const total = items.reduce((sum, item) => sum + item.price, 0);
   return {
     index,
     type: null,
     label,
+    description,
     total,
     remaining: BUDGET != null ? BUDGET - total : null,
     // 세트 점수는 칸 점수의 합이다(BE ResultAssembler.bundles 와 같게). 화면은 칸 점수와 합을 함께 보여 준다
@@ -53,7 +72,7 @@ let bundles: Bundle[] = [];
 
 /** 예산 세트 검색 결과. AI 의 S6 단계가 생기기 전까지 이 값을 보여준다. */
 export function mockBundleResult(): QueryResult {
-  bundles = s6Bundle.bundles.map((b, i) => toBundle(b.label, b.items, i + 1));
+  bundles = s6Bundle.bundles.map((b, i) => toBundle(b.label, b.items, i + 1, b.description ?? null));
   return {
     jobId: `mock-${s6Bundle.jobId}`,
     parentJobId: null,
@@ -129,6 +148,8 @@ export function mockSwapBundle(bundleIndex: number, body: { slotKey: string; pro
     const total = slots.reduce((sum, slot) => sum + (slot.price ?? 0), 0);
     return {
       ...bundle,
+      // BE 처럼 칸을 바꾸면 조합 설명을 지운다
+      description: null,
       slots,
       total,
       remaining: BUDGET != null ? BUDGET - total : null,

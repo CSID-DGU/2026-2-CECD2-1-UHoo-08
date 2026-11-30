@@ -13,8 +13,11 @@ import { SearchEmptyPage } from "./pages/onboarding/SearchEmptyPage";
 import { OnboardingCompletePage } from "./pages/onboarding/OnboardingCompletePage";
 import { HomePage } from "./pages/home/HomePage";
 import { EnvironmentPage } from "./pages/home/EnvironmentPage";
+import { EnvironmentRecommendPage } from "./pages/home/EnvironmentRecommendPage";
 import { SearchResultPage } from "./pages/search/SearchResultPage";
 import { ProductDetailPage } from "./pages/product/ProductDetailPage";
+import { CompatibilityPage } from "./pages/product/CompatibilityPage";
+import { RoutineCheckPage } from "./pages/home/RoutineCheckPage";
 import { ProductRecognizePage } from "./pages/product/ProductRecognizePage";
 import { NotificationPage } from "./pages/notification/NotificationPage";
 import { NfcScanPage } from "./pages/recommendation/NfcScanPage";
@@ -29,6 +32,7 @@ import { FavoriteTrackingPage } from "./pages/my/FavoriteTrackingPage";
 import { FavoriteProductsPage } from "./pages/my/FavoriteProductsPage";
 import { WishlistPage } from "./pages/wishlist/WishlistPage";
 import { WishlistCategoryPage } from "./pages/wishlist/WishlistCategoryPage";
+import { WishlistSetPage } from "./pages/wishlist/WishlistSetPage";
 import { PriceTrackingAddPage } from "./pages/priceTracking/PriceTrackingAddPage";
 import { PriceHistoryPage } from "./pages/priceTracking/PriceHistoryPage";
 import { CareRecommendationPage } from "./pages/recommendation/CareRecommendationPage";
@@ -57,9 +61,12 @@ export const router = createBrowserRouter([
       { path: "/onboarding/complete", element: <OnboardingCompletePage /> },
       { path: "/home", element: <HomePage /> },
       { path: "/environment", element: <EnvironmentPage /> },
+      { path: "/environment/recommend", element: <EnvironmentRecommendPage /> },
       { path: "/search", element: <SearchResultPage /> },
       { path: "/product/recognize", element: <ProductRecognizePage /> },
       { path: "/product/:productId", element: <ProductDetailPage /> },
+      { path: "/product/:productId/compatibility", element: <CompatibilityPage /> },
+      { path: "/routine-check", element: <RoutineCheckPage /> },
       { path: "/notifications", element: <NotificationPage /> },
       { path: "/my/products", element: <MyProductListPage /> },
       { path: "/my/products/new", element: <MyProductRegisterPage /> },
@@ -78,6 +85,7 @@ export const router = createBrowserRouter([
       { path: "/favorites", element: <FavoriteTrackingPage /> },
       { path: "/favorites/products", element: <FavoriteProductsPage /> },
       { path: "/wishlist", element: <WishlistPage /> },
+      { path: "/wishlist/sets/:setId", element: <WishlistSetPage /> },
       { path: "/wishlist/:category", element: <WishlistCategoryPage /> },
       { path: "/price-tracking/add", element: <PriceTrackingAddPage /> },
       { path: "/price-tracking/:trackingId", element: <PriceHistoryPage /> },

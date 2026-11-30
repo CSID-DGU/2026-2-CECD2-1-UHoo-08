@@ -13,6 +13,14 @@ const STEP_EXAMPLES = [
   { phrase: "여드름 관리용 3종", steps: ["클렌저", "토너", "진정 앰플"] },
 ];
 
+/** 받침이 없거나 ㄹ 받침이면 "로", 그 밖의 받침이면 "으로" (예: 앰플로, 선크림으로, 오일로) */
+const toward = (word: string) => {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return "로";
+  const final = code % 28;
+  return final === 0 || final === 8 ? "로" : "으로";
+};
+
 /** "토너, 세럼\n크림" → ["토너", "세럼", "크림"]. 서버가 항목당 50자, 최대 10개까지 받는다 */
 const splitSteps = (raw: string) =>
   raw
@@ -286,7 +294,7 @@ function BundleClarify({
                       className="w-full rounded-xl bg-slate-100 px-4 py-3 text-left"
                     >
                       <span className="block text-caption font-semibold text-slate-700">“{example.phrase}”</span>
-                      <span className="block text-[11px] text-slate-500">{example.steps.join(" · ")}으로 알아들어요</span>
+                      <span className="block text-[11px] text-slate-500">{example.steps.join(" · ")}{toward(example.steps[example.steps.length - 1])} 알아들어요</span>
                     </button>
                   </li>
                 ))}

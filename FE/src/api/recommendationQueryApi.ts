@@ -70,6 +70,11 @@ export interface ResultItem {
   breakdown: { key: string; label: string; score: number; weight: number }[] | null;
   badges: { type: string; text: string }[] | null;
   reason: string | null;
+  /**
+   * 점수 한 줄 요약(50자 이내). 굵게 보일 키워드는 "**키워드**" 로 감싸 온다.
+   * BE 가 아직 내려주지 않을 수 있어 없을 수도 있다(MOCK_UNREADY 면 화면이 만들어 쓴다).
+   */
+  summary?: string | null;
   /** 조건 수정 결과에서만. NEW, SAME, UP, DOWN */
   change: "NEW" | "SAME" | "UP" | "DOWN" | null;
   rankDelta: number | null;
@@ -86,6 +91,10 @@ export interface QueryResult {
     basisLabel: string | null;
     conditions: string[];
     notice: string | null;
+    /** notice 아래 설명 한 줄. 지금은 가성비 질의에만 온다 */
+    noticeDetail?: string | null;
+    /** 가성비를 찾는 질의면 true. 화면이 목록형 카드로 그린다 */
+    valueSeeking?: boolean;
   } | null;
   appliedPreference: { text: string; changeId: string | null } | null;
   items: ResultItem[];
@@ -110,6 +119,8 @@ export interface Bundle {
   type: string | null;
   /** "균형형", "알뜰형" 같은 성격 이름 */
   label: string;
+  /** 이름 옆 설명 한 줄(AI). 칸을 바꾸면 서버가 null 로 지운다. 예전 응답에는 필드가 없다 */
+  description?: string | null;
   total: number;
   /** 예산 - 합계. 예산이 없으면 null, 넘었으면 음수 */
   remaining: number | null;
@@ -154,6 +165,8 @@ export interface AlternativeItem {
   price: number | null;
   /** 0~1. AI 가 점수에 유사도를 넣었을 때만 */
   similarity: number | null;
+  /** AI 값이 없으면 상품 이미지. 둘 다 없으면 null */
+  imageUrl?: string | null;
   totalScore: number | null;
 }
 
@@ -162,6 +175,8 @@ export interface SimilarUserProduct {
   name: string;
   brand: string;
   price: number | null;
+  /** AI 값이 없으면 상품 이미지. 둘 다 없으면 null */
+  imageUrl?: string | null;
 }
 
 export interface RefinementOptions {
@@ -177,10 +192,19 @@ export interface RefinementHistoryStep {
   isCurrent: boolean;
 }
 
+/** basis=OTHER 일 때 쓰실 분 정보 (BE RecommendationQueryRequest.TargetProfile). 모든 필드 선택 */
+export interface TargetProfile {
+  relation?: "MOM" | "DAD" | "CHILD" | "FRIEND" | "GIFT" | "CUSTOM";
+  personalColor?: "SPRING_WARM" | "SUMMER_COOL" | "AUTUMN_MUTE" | "WINTER_COOL" | "UNKNOWN";
+  skinType?: "DRY" | "NORMAL" | "OILY" | "COMBINATION" | "OILY_DEHYDRATED";
+  skinConcerns?: ("SENSITIVE" | "DEHYDRATED" | "WRINKLE" | "BRIGHTENING" | "PORE")[];
+}
+
 export const requestQuery = (body: {
   query?: string;
   baseProductId?: string;
   basis?: RecommendationBasis;
+  targetProfile?: TargetProfile;
 }) =>
   api.post<ApiResponse<{ jobId: string; estimatedSeconds: number; statusUrl: string }>>(
     "/recommendations/queries",

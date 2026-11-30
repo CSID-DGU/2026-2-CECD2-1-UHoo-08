@@ -1,6 +1,8 @@
 ﻿import { useEffect, useState } from "react";
 import { Shuffle, Sparkles, UsersRound } from "lucide-react";
 import type { QueryResult } from "../../api/recommendationQueryApi";
+import { RecommendationFeedbackSheet } from "../../components/recommendation/RecommendationFeedbackSheet";
+import { useResultFeedback } from "../../components/recommendation/useResultFeedback";
 import { EvaluationReport } from "../../components/search/EvaluationReport";
 import { RelatedProductRow } from "../../components/search/RelatedProductRow";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -93,6 +95,17 @@ export function RecommendationResultPage() {
   // 신형식(상품 평가 S1_EVALUATE) 결과. 같은 결과 조회 API 가 job 종류에 따라 모양을 바꿔 준다.
   const [evaluation, setEvaluation] = useState<QueryResult | null>(null);
   const [loading, setLoading] = useState(true);
+  // 상품 평가 보고서의 "이 추천, 어땠나요?". 검색 결과와 같은 피드백 흐름을 쓴다.
+  const [toast, setToast] = useState("");
+  const feedback = useResultFeedback(jobId, (data) =>
+    setToast(data?.message || "의견을 다음 추천에 반영할게요"),
+  );
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(""), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     if (!jobId) {
@@ -138,7 +151,12 @@ export function RecommendationResultPage() {
                 <p className="mt-4 text-[11px] leading-5 text-gray-400">{evaluation.appliedPreference.text}</p>
               )}
               {item ? (
-                <EvaluationReport item={item} onOpen={() => navigate(`/product/${item.productId}`)} />
+                <EvaluationReport
+                  item={item}
+                  onOpen={() => navigate(`/product/${item.productId}`)}
+                  feedbackSent={Boolean(feedback.sent[item.productId])}
+                  onFeedback={jobId ? (liked) => feedback.open(item, liked) : undefined}
+                />
               ) : (
                 <p className="mt-10 text-center text-body2 text-gray-400">평가 결과를 만들지 못했어요</p>
               )}
@@ -148,6 +166,7 @@ export function RecommendationResultPage() {
                 description="피부 타입과 고민이 비슷한 분들이 만족한 제품이에요"
                 products={(evaluation.similarUserProducts ?? []).map((p) => ({
                   productId: p.productId, name: p.name, brand: p.brand, price: p.price,
+                  imageUrl: p.imageUrl ?? null,
                 }))}
                 onOpen={(p) => navigate(`/product/${p.productId}`)}
               />
@@ -157,6 +176,7 @@ export function RecommendationResultPage() {
                 description="성분과 특징이 비슷한 다른 선택지예요"
                 products={(evaluation.alternatives ?? []).map((p) => ({
                   productId: p.productId, name: p.name, brand: p.brand, price: p.price,
+                  imageUrl: p.imageUrl ?? null,
                   tag: p.similarity != null ? `유사도 ${Math.round(p.similarity * 100)}%` : null,
                 }))}
                 onOpen={(p) => navigate(`/product/${p.productId}`)}
@@ -164,6 +184,30 @@ export function RecommendationResultPage() {
             </section>
           </div>
         </div>
+        {feedback.target && (
+          <RecommendationFeedbackSheet
+            product={{
+              name: feedback.target.item.name,
+              brand: feedback.target.item.brand,
+              imageUrl: feedback.target.item.imageUrl,
+              price: feedback.target.item.price,
+              score: feedback.target.item.totalScore,
+            }}
+            initialLiked={feedback.target.liked}
+            submitting={feedback.sending}
+            error={feedback.error}
+            onClose={feedback.close}
+            onSubmit={(value) => void feedback.send(value)}
+          />
+        )}
+        {toast && (
+          <div
+            role="status"
+            className="fixed bottom-10 left-1/2 z-40 w-[calc(100%-36px)] max-w-[394px] -translate-x-1/2 rounded-xl bg-slate-800/90 px-4 py-3 text-center text-xs text-white"
+          >
+            {toast}
+          </div>
+        )}
       </AppLayout>
     );
   }

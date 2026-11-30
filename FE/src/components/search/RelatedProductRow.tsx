@@ -6,13 +6,14 @@ export interface RelatedProduct {
   name: string;
   brand: string;
   price: number | null;
+  imageUrl?: string | null;
   /** 카드 아래 작은 표시. 예: "유사도 82%" */
   tag?: string | null;
 }
 
 /**
  * 추천 결과 아래의 가로 목록. 비슷한 사람들이 쓰는 제품, 대체 상품처럼
- * 본 결과를 보완하는 목록에 쓴다. BE 가 이미지를 주지 않아 그림 대신 제품 모양 표시를 둔다.
+ * 본 결과를 보완하는 목록에 쓴다. 이미지가 없으면 제품 모양 표시를 둔다.
  */
 export function RelatedProductRow({
   icon: Icon,
@@ -45,10 +46,19 @@ export function RelatedProductRow({
               onClick={() => onOpen(product)}
               className="block w-full rounded-2xl border border-slate-100 bg-white p-2.5 text-left"
             >
-              <ProductThumbnail
-                className="aspect-square w-full rounded-xl bg-surface-tint"
-                shape={product.name.includes("쿠션") ? "cushion" : "bottle"}
-              />
+              {product.imageUrl ? (
+                <img
+                  src={product.imageUrl}
+                  alt=""
+                  loading="lazy"
+                  className="aspect-square w-full rounded-xl bg-surface-tint object-contain p-2"
+                />
+              ) : (
+                <ProductThumbnail
+                  className="aspect-square w-full rounded-xl bg-surface-tint"
+                  shape={product.name.includes("쿠션") ? "cushion" : "bottle"}
+                />
+              )}
               <p className="mt-2 truncate text-[11px] text-slate-500">{product.brand}</p>
               <p className="line-clamp-2 min-h-8 text-[11px] font-medium leading-4 text-slate-800">{product.name}</p>
               <div className="mt-1.5 flex items-center justify-between gap-1">
