@@ -50,7 +50,7 @@ class Candidate:
         return f"temperature {self.temperature}, 생각 기능 {self.thinking}, JSON 응답 {json_mode}"
 
 
-# 지금 서비스가 쓰는 모델. 다른 후보는 이 모델과 견준다
+# 역할의 모델을 따로 정하지 않았을 때 서비스가 쓰는 모델. 다른 후보는 이 모델과 견준다
 CURRENT = "qwen-plus"
 
 # JSON 응답은 모델이 주는 방법 중 가장 강한 것을 쓴다. Qwen 과 Gemini 는 JSON 으로만 답하게 하는
