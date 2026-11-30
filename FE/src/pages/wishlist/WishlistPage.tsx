@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Smile, Layers, Sun, Droplets, Eye, Sparkles, Folder, Plus, X, LayoutGrid } from "lucide-react";
 import { type WishlistItem, getWishlists } from "../../api/wishlistApi";
 import { PageHeader } from "../../components/common/PageHeader";
+import { WishlistSetList } from "../../components/wishlist/WishlistSetList";
 import AppLayout from "../../layouts/AppLayout";
 
 const CUSTOM_FOLDERS_KEY = "wishlist-custom-folders";
@@ -130,6 +131,8 @@ export function WishlistPage() {
               <Plus className="h-4 w-4" strokeWidth={2} />
               폴더 추가하기
             </button>
+
+            <WishlistSetList />
           </>
         )}
         </section>
