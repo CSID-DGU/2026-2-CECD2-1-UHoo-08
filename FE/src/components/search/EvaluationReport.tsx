@@ -3,7 +3,6 @@ import type { ResultItem } from "../../api/recommendationQueryApi";
 import { ProductThumbnail } from "../common/ProductThumbnail";
 import { BoldText } from "../common/BoldText";
 import { won as formatWon } from "../../lib/format";
-import { ScoreRadar } from "./ScoreRadar";
 import { mockItemSummary } from "../../mocks/unready";
 
 /** 총점에 붙이는 한 줄. 상품 기준 추천 보고서(matchLabel)와 같은 구간을 쓴다. */
@@ -112,13 +111,6 @@ export function EvaluationReport({
             <p className="mt-1.5 text-caption leading-5 text-slate-600">
               <BoldText text={summary} boldClassName="font-semibold text-primary-700" />
             </p>
-          )}
-          {rows.length >= 3 && (
-            <div className="mt-3">
-              <ScoreRadar
-                rows={rows.map((row) => ({ key: row.key, label: row.label, ratio: row.max ? row.points / row.max : 0 }))}
-              />
-            </div>
           )}
           <ul className="mt-3 grid gap-3">
             {rows.map((row) => (
