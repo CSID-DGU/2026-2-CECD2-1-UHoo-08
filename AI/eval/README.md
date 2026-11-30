@@ -224,6 +224,7 @@ python -m eval.run_compose_eval --model claude-haiku-5-5 --split dev --runs 1   
 python -m eval.run_compose_eval --model claude-haiku-5-5 --dump haiku.json \
     --out eval/reports/experiments/b_compose/claude-haiku-5-5_<날짜>.md           # 시험용 3번, 실행 결과도 남긴다
 python -m eval.run_compose_eval --load haiku.json --out ...                      # 모델을 부르지 않고 다시 채점만
+python -m eval.run_compose_eval --rule --runs 1                                  # LLM 없이 규칙 문장으로 잰다 (기준선)
 ```
 
 카드마다 LLM 문장이 실제로 쓰였는지, 쓰인 문장에 근거와 다른 가격, 수치, 성분이 있는지, 시간과 비용을

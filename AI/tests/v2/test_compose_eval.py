@@ -47,14 +47,14 @@ def test_묶음을_split으로_골라_읽는다(묶음):
 async def test_묶음의_입력을_그대로_묻고_답과_시간과_호출_기록을_남긴다(묶음):
     받은: list = []
 
-    async def 묻기(조건, 카드들):
-        받은.append((조건, [카드["product_id"] for 카드 in 카드들]))
+    async def 묻기(건):
+        받은.append(건["id"])
         record(LLMCall(role="compose", model="qwen-plus", input_tokens=100, output_tokens=20, seconds=0.1))
-        return {카드["product_id"]: "촉촉하게 잘 맞아요" for 카드 in 카드들}
+        return {카드["product_id"]: "촉촉하게 잘 맞아요" for 카드 in 건["input"]["cards"]}
 
     runs = await 러너.run_model(묶음[1:], runs=2, ask=묻기)
 
-    assert 받은 == [(["촉촉"], ["p1", "p2"]), (["촉촉"], ["p3"])] * 2
+    assert 받은 == ["compose-g-0002", "compose-g-0003"] * 2
     assert [[t.case["id"] for t in run] for run in runs] == [["compose-g-0002", "compose-g-0003"]] * 2
     처음 = runs[0][0]
     assert 처음.answer == {"p1": "촉촉하게 잘 맞아요", "p2": "촉촉하게 잘 맞아요"} and 처음.error == ""
@@ -66,8 +66,8 @@ async def test_묶음의_입력을_그대로_묻고_답과_시간과_호출_기�
 
 @pytest.mark.asyncio
 async def test_한_건이_실패해도_나머지는_묻고_실패를_기록한다(묶음):
-    async def 묻기(조건, 카드들):
-        if 카드들[0]["product_id"] == "p1":
+    async def 묻기(건):
+        if 건["id"] == "compose-g-0002":
             record(LLMCall(role="compose", model="qwen-plus", input_tokens=0, output_tokens=0,
                            seconds=15.0, ok=False))
             raise TimeoutError("느림")
@@ -155,4 +155,60 @@ def test_다른_모델의_결과에_모델_이름을_붙이지_않는다(묶음,
 
     monkeypatch.setattr(sys, "argv", ["run_compose_eval", "--load", str(저장), "--model", "qwen-plus"])
     with pytest.raises(SystemExit, match="claude-haiku-5-5"):
+        러너.main()
+
+
+@pytest.mark.asyncio
+async def test_묶음의_입력을_서비스가_쓰는_함수로_묻는다(묶음, monkeypatch):
+    from graph.nodes import compose as 노드
+
+    받은: list = []
+
+    async def ask_reasons(조건, 카드들):
+        받은.append((조건, [카드["product_id"] for 카드 in 카드들]))
+        return {"p3": "촉촉해요"}
+
+    monkeypatch.setattr(노드, "ask_reasons", ask_reasons)
+    assert await 러너.ask_model(묶음[2]) == {"p3": "촉촉해요"}
+    assert 받은 == [(["촉촉"], ["p3"])]
+
+
+def _점수_항목을_넣은_건():
+    건 = _건("compose-g-0004", pids=("p1", "p2"))
+    건["expected"]["evidence"]["p1"]["breakdown"] = [
+        {"key": "budget_fit", "label": "예산 적합", "score": 60.0, "weight": 0.3},
+        {"key": "query_fit", "label": "조건 일치", "score": 100.0, "weight": 0.4},
+        {"key": "personalization", "label": "내 피부 적합", "score": 93.0, "weight": 0.3},
+    ]
+    return 건
+
+
+@pytest.mark.asyncio
+async def test_규칙_문장은_서비스가_쓰는_규칙으로_만든다():
+    # 점수가 높은 두 항목의 이름을 쓴다. 점수 항목이 없는 상품은 문장이 없다
+    assert await 러너.ask_rule(_점수_항목을_넣은_건()) == {"p1": "조건 일치, 내 피부 적합 점수가 높아요", "p2": None}
+
+
+def test_규칙_문장으로_재면_모델을_부르지_않고_기준선으로_적는다(tmp_path, monkeypatch, capsys):
+    (tmp_path / "reason_v1.jsonl").write_text(
+        json.dumps(_점수_항목을_넣은_건(), ensure_ascii=False) + "\n", encoding="utf-8")
+    monkeypatch.setattr(러너, "GOLDEN_DIR", tmp_path)
+    monkeypatch.setattr(러너, "_코드_버전", lambda: "abc1234")
+    monkeypatch.setattr(sys, "argv", ["run_compose_eval", "--rule", "--runs", "1"])
+    # 실제 묻는 함수로 넘어가면 LLM 모듈을 불러오다 실패하게 둔다
+    monkeypatch.setitem(sys.modules, "services.llm", None)
+    러너.main()
+    본문 = capsys.readouterr().out
+
+    assert 본문.startswith("# Compose 모델 비교: 규칙 문장 (LLM 없음)\n")
+    assert "- 모델: LLM 을 부르지 않음" in 본문 and "- 부르는 곳: LLM 을 부르지 않음" in 본문
+    assert "응답 제한 시간" not in 본문
+    assert "| LLM 문장이 실제로 쓰인 비율 | 50.0% |" in 본문 and "| 문장이 오지 않은 카드 비율 | 50.0% |" in 본문
+    assert "| 추천 1,000건당 비용(달러) | 0.000 |" in 본문
+    assert "“조건 일치, 내 피부 적합 점수가 높아요”" in 본문
+
+
+def test_규칙_문장으로_잴_때는_모델을_함께_고를_수_없다(묶음, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["run_compose_eval", "--rule", "--model", "qwen-plus"])
+    with pytest.raises(SystemExit):
         러너.main()

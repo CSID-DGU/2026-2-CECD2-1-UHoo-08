@@ -4,9 +4,13 @@
     python -m eval.run_compose_eval --model claude-haiku-5-5 --out eval/reports/experiments/b_compose/claude-haiku-5-5_20261130.md
     python -m eval.run_compose_eval --model claude-haiku-5-5 --dump haiku.json        실행 결과를 남긴다
     python -m eval.run_compose_eval --load haiku.json --out ...                       다시 채점만 한다
+    python -m eval.run_compose_eval --rule --runs 1                                   LLM 없이 규칙 문장으로 잰다
 
 모델을 고르면 그동안만 Compose 역할에 그 모델을 끼운다. 후보와 부르는 곳은
 eval/model_candidates.py 에 있다. 고르지 않으면 지금 설정된 모델로 돈다.
+
+--rule 은 LLM 을 부르지 않고 규칙 문장(점수가 높은 두 항목으로 만든 문장)을 답으로 넣는다.
+LLM 문장이 쓰이지 못할 때 카드에 나가는 문장이라, 모델을 쓰는 값어치를 견줄 기준선이 된다.
 
 묶음(eval/golden/compose)에 적어 둔 입력을 서비스가 쓰는 함수(graph.nodes.compose.ask_reasons)로
 그대로 묻는다. 프롬프트와 응답 제한 시간이 서비스와 같다. DB 와 추천 경로는 쓰지 않는다.
@@ -30,8 +34,11 @@ from typing import Any, Awaitable, Callable, Optional
 
 GOLDEN_DIR = Path(__file__).resolve().parent / "golden" / "compose"
 
-# (조건, 카드들) 을 받아 모델의 답을 JSON 으로 읽은 값을 돌려준다
-Ask = Callable[[list[str], list[dict]], Awaitable[Any]]
+# 묶음 한 건을 받아 그 건의 답(상품 id → 문장)을 돌려준다
+Ask = Callable[[dict], Awaitable[Any]]
+
+# 규칙 문장으로 잰 결과에 붙이는 이름
+RULE = "규칙 문장 (LLM 없음)"
 
 
 def read_cases(split: str | None = None, version: str = "v1") -> list[dict]:
@@ -41,8 +48,26 @@ def read_cases(split: str | None = None, version: str = "v1") -> list[dict]:
     return [건 for 건 in 묶음 if split is None or 건.get("split") == split]
 
 
+async def ask_model(건: dict) -> Any:
+    """묶음의 입력을 서비스가 쓰는 함수로 그대로 묻는다. 답을 JSON 으로 읽은 값을 돌려준다."""
+    from graph.nodes.compose import ask_reasons
+
+    return await ask_reasons(건["input"]["conditions"], 건["input"]["cards"])
+
+
+async def ask_rule(건: dict) -> dict[str, Optional[str]]:
+    """LLM 을 부르지 않고 서비스의 규칙 문장을 답으로 낸다."""
+    from rules.guard_rules import fallback_reason
+
+    근거 = 건["expected"]["evidence"]
+    return {
+        카드["product_id"]: fallback_reason(근거[카드["product_id"]].get("breakdown") or [])
+        for 카드 in 건["input"]["cards"]
+    }
+
+
 async def run_model(
-    cases: list[dict], runs: int = 1, concurrency: int = 1, ask: Optional[Ask] = None,
+    cases: list[dict], runs: int = 1, concurrency: int = 1, ask: Ask = ask_model,
 ) -> list[list]:
     """묶음을 runs 번 묻는다. 실행마다 Trial 목록 하나를 돌려준다.
 
@@ -53,9 +78,6 @@ async def run_model(
     from eval.compose_metrics import Trial
     from services.llm.usage import collect_calls
 
-    if ask is None:
-        from graph.nodes.compose import ask_reasons as ask
-
     문 = asyncio.Semaphore(max(1, concurrency))
 
     async def 한_건(건: dict):
@@ -63,7 +85,7 @@ async def run_model(
             with collect_calls() as 호출:
                 시작 = time.perf_counter()
                 try:
-                    답 = await ask(건["input"]["conditions"], 건["input"]["cards"])
+                    답 = await ask(건)
                 except Exception as e:
                     return Trial(case=건, seconds=time.perf_counter() - 시작,
                                  calls=list(호출), error=repr(e))
@@ -88,22 +110,27 @@ def _코드_버전() -> str:
         return "알 수 없음"
 
 
-def _후보_설정(model: str | None) -> dict[str, str] | None:
+def _후보_설정(args) -> dict[str, str] | None:
     """저장 파일과 리포트에 적을 모델 후보의 설정. 모델을 고르지 않았으면 None."""
-    if not model:
+    if args.rule:
+        return {"이름": RULE, "부르는 곳": "LLM 을 부르지 않음",
+                "모델 설정": "점수가 높은 두 항목의 이름으로 만든 문장"}
+    if not args.model:
         return None
     from eval.model_candidates import CANDIDATES
 
-    후보 = CANDIDATES[model]
+    후보 = CANDIDATES[args.model]
     # 이유 문장은 답의 스키마를 넘기지 않는다. 상품 id 가 키라 요청마다 모양이 다르다
     return {"이름": 후보.model, "부르는 곳": 후보.place, "모델 설정": 후보.describe(schema=False)}
 
 
 def _돌리기(args, cases: list[dict]) -> list[list]:
     """묶음을 묻는다. 모델을 골랐으면 그동안만 Compose 의 모델을 그 후보로 바꿔 끼운다."""
-    def 돌리기() -> list[list]:
-        return asyncio.run(run_model(cases, args.runs, args.concurrency))
+    def 돌리기(ask: Ask = ask_model) -> list[list]:
+        return asyncio.run(run_model(cases, args.runs, args.concurrency, ask))
 
+    if args.rule:
+        return 돌리기(ask_rule)
     if not args.model:
         return 돌리기()
 
@@ -129,6 +156,7 @@ def main() -> None:
 
     ap = argparse.ArgumentParser(description="Compose 모델 비교 평가")
     ap.add_argument("--model", choices=sorted(CANDIDATES), help="Compose 에 끼울 후보 모델. 비우면 지금 설정된 모델")
+    ap.add_argument("--rule", action="store_true", help="LLM 을 부르지 않고 규칙 문장으로 잰다 (기준선)")
     ap.add_argument("--split", default="test", choices=["dev", "test", "all"])
     ap.add_argument("--version", default="v1", help="묶음 버전")
     ap.add_argument("--only", help="이 묶음 한 건만 묻는다")
@@ -139,6 +167,8 @@ def main() -> None:
     ap.add_argument("--load", help="저장해 둔 실행 결과를 읽어 다시 채점한다. LLM 을 부르지 않는다")
     ap.add_argument("--out", help="리포트를 파일로 저장")
     args = ap.parse_args()
+    if args.rule and args.model:
+        ap.error("--rule 은 모델을 부르지 않는다. --model 과 함께 쓰지 않는다")
 
     지금_코드 = _코드_버전()
     적힌 = json.loads(Path(args.load).read_text(encoding="utf-8")) if args.load else None
@@ -163,7 +193,7 @@ def main() -> None:
         if not cases:
             raise SystemExit(f"물을 묶음이 없다: {GOLDEN_DIR} (split={args.split}, only={args.only})")
         runs = _돌리기(args, cases)
-        실행_코드, 실행_후보 = 지금_코드, _후보_설정(args.model)
+        실행_코드, 실행_후보 = 지금_코드, _후보_설정(args)
     if args.dump:
         Path(args.dump).write_text(json.dumps(
             {"코드": 실행_코드, "묶음 버전": args.version, "모델 후보": 실행_후보, "runs": to_records(runs)},
@@ -182,7 +212,8 @@ def main() -> None:
     if 실행_후보:
         머리말["부르는 곳"] = 실행_후보["부르는 곳"]
         머리말["모델 설정"] = 실행_후보["모델 설정"]
-    머리말["응답 제한 시간"] = f"{이유_LLM_제한_초:g}초 (서비스와 같음)"
+    if (실행_후보 or {}).get("이름") != RULE:
+        머리말["응답 제한 시간"] = f"{이유_LLM_제한_초:g}초 (서비스와 같음)"
     # 결과를 낸 프롬프트와 코드는 실행한 때의 커밋이다
     머리말["코드"] = 실행_코드
     if args.load:
