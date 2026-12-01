@@ -322,9 +322,15 @@ def _수치_검사(문장: str, 근거: _근거) -> list[Issue]:
         지우기(m)
     for m in _후기_수.finditer(남은):
         수 = float(m.group("수").replace(",", ""))
-        맞음 = 근거.후기_수 is not None and (
-            근거.후기_수 >= 수 if m.group("넘음") else 근거.후기_수 == 수
-        )
+        # "넘게" 는 그 수가 들지 않고, "이상" 은 든다. 아무 말도 없으면 그 수와 같아야 한다
+        if 근거.후기_수 is None:
+            맞음 = False
+        elif m.group("넘음") == "넘":
+            맞음 = 근거.후기_수 > 수
+        elif m.group("넘음") == "이상":
+            맞음 = 근거.후기_수 >= 수
+        else:
+            맞음 = 근거.후기_수 == 수
         if not 맞음:
             걸림.append(Issue(NUMBER, m.group(0).strip()))
         지우기(m)
