@@ -1,16 +1,28 @@
 """Compose 평가 도구가 지켜야 할 성질.
 
-모델은 부르지 않는다. 묶음을 읽고, 묻는 함수를 가짜로 바꿔 기록이 제대로 남는지와, 저장한
-결과로 다시 채점하는지를 본다.
+모델은 부르지 않는다. 묶음을 읽고, 물은 결과로 리포트를 쓰고, 저장한 결과로 다시 채점하는지를 본다.
+묶음을 묻는 실행부(run_model)는 호출 기록을 모으느라 LLM 모듈을 불러온다. 그 테스트는
+tests/test_compose_experiment.py 에 있다.
 """
+import asyncio
 import json
 import sys
+from dataclasses import dataclass
 
 import pytest
 
 from eval import run_compose_eval as 러너
 from eval.compose_metrics import Trial
-from services.llm.usage import LLMCall, record
+
+
+@dataclass
+class _호출:
+    """LLM 호출 기록의 대역."""
+
+    model: str
+    input_tokens: int
+    output_tokens: int
+    seconds: float
 
 
 def _건(id_, split="test", scenario="S2_SEARCH", pids=("p1", "p2")):
@@ -43,41 +55,6 @@ def test_묶음을_split으로_골라_읽는다(묶음):
     assert [건["id"] for 건 in 러너.read_cases("dev")] == ["compose-g-0001"]
 
 
-@pytest.mark.asyncio
-async def test_묶음의_입력을_그대로_묻고_답과_시간과_호출_기록을_남긴다(묶음):
-    받은: list = []
-
-    async def 묻기(건):
-        받은.append(건["id"])
-        record(LLMCall(role="compose", model="qwen-plus", input_tokens=100, output_tokens=20, seconds=0.1))
-        return {카드["product_id"]: "촉촉하게 잘 맞아요" for 카드 in 건["input"]["cards"]}
-
-    runs = await 러너.run_model(묶음[1:], runs=2, ask=묻기)
-
-    assert 받은 == ["compose-g-0002", "compose-g-0003"] * 2
-    assert [[t.case["id"] for t in run] for run in runs] == [["compose-g-0002", "compose-g-0003"]] * 2
-    처음 = runs[0][0]
-    assert 처음.answer == {"p1": "촉촉하게 잘 맞아요", "p2": "촉촉하게 잘 맞아요"} and 처음.error == ""
-    assert 처음.seconds >= 0
-    # 호출 기록은 그 건을 묻는 동안의 것만 든다
-    assert [(c.model, c.input_tokens) for c in 처음.calls] == [("qwen-plus", 100)]
-    assert len(runs[0][1].calls) == 1
-
-
-@pytest.mark.asyncio
-async def test_한_건이_실패해도_나머지는_묻고_실패를_기록한다(묶음):
-    async def 묻기(건):
-        if 건["id"] == "compose-g-0002":
-            record(LLMCall(role="compose", model="qwen-plus", input_tokens=0, output_tokens=0,
-                           seconds=15.0, ok=False))
-            raise TimeoutError("느림")
-        return None
-
-    실패, 못_읽음 = (await 러너.run_model(묶음[1:], ask=묻기))[0]
-    assert 실패.error == "TimeoutError('느림')" and 실패.answer is None and len(실패.calls) == 1
-    assert 못_읽음.error == "" and 못_읽음.answer is None
-
-
 def _실행(monkeypatch, 인자, 돌린=None):
     """도구를 돌린다. 모델을 부르는 자리는 돌린 것을 그대로 돌려주는 함수로 바꾼다."""
     불린: list = []
@@ -96,7 +73,7 @@ def _실행(monkeypatch, 인자, 돌린=None):
 
 
 def _답하기(cases):
-    호출 = LLMCall(role="compose", model="claude-haiku-5-5", input_tokens=1000, output_tokens=200, seconds=1.0)
+    호출 = _호출(model="claude-haiku-5-5", input_tokens=1000, output_tokens=200, seconds=1.0)
     return [[Trial(건, {카드["product_id"]: "레티놀로 탄력을 챙겨요" for 카드 in 건["input"]["cards"]},
                    seconds=1.0, calls=[호출]) for 건 in cases]]
 
@@ -189,15 +166,15 @@ async def test_규칙_문장은_서비스가_쓰는_규칙으로_만든다():
     assert await 러너.ask_rule(_점수_항목을_넣은_건()) == {"p1": "조건 일치, 내 피부 적합 점수가 높아요", "p2": None}
 
 
-def test_규칙_문장으로_재면_모델을_부르지_않고_기준선으로_적는다(tmp_path, monkeypatch, capsys):
+def test_규칙_문장으로_잰_결과는_기준선으로_적는다(tmp_path, monkeypatch, capsys):
     (tmp_path / "reason_v1.jsonl").write_text(
         json.dumps(_점수_항목을_넣은_건(), ensure_ascii=False) + "\n", encoding="utf-8")
     monkeypatch.setattr(러너, "GOLDEN_DIR", tmp_path)
-    monkeypatch.setattr(러너, "_코드_버전", lambda: "abc1234")
-    monkeypatch.setattr(sys, "argv", ["run_compose_eval", "--rule", "--runs", "1"])
-    # 실제 묻는 함수로 넘어가면 LLM 모듈을 불러오다 실패하게 둔다
-    monkeypatch.setitem(sys.modules, "services.llm", None)
-    러너.main()
+
+    def 규칙_문장으로_답하기(cases):
+        return [[Trial(건, asyncio.run(러너.ask_rule(건))) for 건 in cases]]
+
+    _실행(monkeypatch, ["--rule", "--runs", "1"], 규칙_문장으로_답하기)
     본문 = capsys.readouterr().out
 
     assert 본문.startswith("# Compose 모델 비교: 규칙 문장 (LLM 없음)\n")

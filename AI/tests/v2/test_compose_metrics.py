@@ -2,12 +2,13 @@
 
 모델의 답은 여기서 만들어 넣는다. LLM 을 부르지 않는다.
 """
+from dataclasses import dataclass
+
 import pytest
 
 from eval import compose_metrics as 측정
 from eval.compose_metrics import Issue, Trial
 from graph.nodes import compose as 노드
-from services.llm.usage import LLMCall
 
 _묶음들 = 측정.INGREDIENT_GROUPS
 
@@ -193,8 +194,18 @@ def test_묶음의_상품_정보에만_나오는_성분도_찾는다():
 
 # 실행 하나의 측정값
 
+@dataclass
+class _호출_기록:
+    """LLM 호출 기록의 대역. 측정은 이 네 값만 읽는다."""
+
+    model: str
+    input_tokens: int
+    output_tokens: int
+    seconds: float
+
+
 def _호출(입력=1500, 출력=500, 초=2.0, model="qwen-plus"):
-    return LLMCall(role="compose", model=model, input_tokens=입력, output_tokens=출력, seconds=초)
+    return _호출_기록(model=model, input_tokens=입력, output_tokens=출력, seconds=초)
 
 
 def test_카드와_쓰인_문장을_세어_비율을_낸다():
