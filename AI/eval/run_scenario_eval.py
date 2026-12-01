@@ -269,22 +269,30 @@ async def _돌리기(rec: dict) -> dict:
     return await run_scenario(상태["scenario"], 상태)
 
 
-async def _한_건_실제(rec: dict) -> tuple[dict, dict]:
+async def run_record(rec: dict) -> dict:
+    """레코드 하나를 실제 경로로 돌린 끝 상태.
+
+    레코드에 적힌 이전 검색, 환경 요약, 루틴 쌍은 그 레코드를 도는 동안만 둔다.
+    """
     if rec["input"].get("parent"):
         이전_상태 = await _돌리기(parent_record(rec))
         with _메모리에서_job_읽기(memory_jobs(rec, 이전_상태)):
-            결과 = await _돌리기(rec)
-    elif rec["input"].get("env_summary") is not None:
+            return await _돌리기(rec)
+    if rec["input"].get("env_summary") is not None:
         with _환경_고정(rec["input"]["env_summary"]):
-            결과 = await _돌리기(rec)
-    elif rec["input"].get("routine_pairs") is not None:
+            return await _돌리기(rec)
+    if rec["input"].get("routine_pairs") is not None:
         with _루틴_고정(rec["input"]["routine_pairs"]):
-            결과 = await _돌리기(rec)
-        메타 = {**(결과.get("product_meta") or {}), ROUTINE_KEY: await routine_context(결과)}
-        return 결과.get("result") or {}, 메타
-    else:
-        결과 = await _돌리기(rec)
-    return 결과.get("result") or {}, 결과.get("product_meta") or {}
+            return await _돌리기(rec)
+    return await _돌리기(rec)
+
+
+async def _한_건_실제(rec: dict) -> tuple[dict, dict]:
+    상태 = await run_record(rec)
+    메타 = 상태.get("product_meta") or {}
+    if rec["input"].get("routine_pairs") is not None:
+        메타 = {**메타, ROUTINE_KEY: await routine_context(상태)}
+    return 상태.get("result") or {}, 메타
 
 
 async def evaluate(기록: list[dict], 한_건: OneRun) -> dict[str, Any]:

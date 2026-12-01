@@ -119,6 +119,10 @@ spec = await llm.chat_json(system=..., user=...)
 비워 두면 지금 쓰는 값이다. "이 역할만 상위 모델로 올리면 얼마나 좋아지는지"를
 코드를 고치지 않고 재 보기 위한 구조다.
 
+`compose` 는 환경 변수로 `claude-sonnet-5-5` 를 쓴다(`deploy/ai.env.example` 의 `LLM_COMPOSE_MODEL`).
+`ANTHROPIC_API_KEY` 를 함께 넣어야 한다. 키가 없으면 추천 이유가 모두 규칙 문장으로 나간다.
+모델을 견준 결과는 `eval/reports/experiments/b_compose/summary_20261130.md` 에 있다.
+
 사진을 읽는 역할은 사진을 글과 함께 넘긴다. OpenAI 호환 주소로 부르는 모델만 받는다.
 
 ```python

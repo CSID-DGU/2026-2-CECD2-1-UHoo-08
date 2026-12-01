@@ -25,6 +25,7 @@ data/synthetic/
 eval/golden/
   router/         질의 → 시나리오·QuerySpec
   scenario/       페르소나 + 질의 → 추천 결과
+  compose/        추천 결과 카드 → 추천 이유 문장
   recognize/      제품 사진 → 인식 필드
   compatibility/  성분 쌍 → 충돌 등급
   env/            4주 환경 → 제품 조건
@@ -168,6 +169,7 @@ python -m eval.run_ad_audit sample --out ~/ad_audit_2.jsonl --exclude ~/ad_audit
 eval/reports/experiments/
   a_router/      시나리오 결정 (Normalize → Router)
   b_normalize/   Normalize 모델 비교. 모델 하나가 조건 하나다
+  b_compose/     Compose 모델 비교. 모델 하나가 조건 하나다
 ```
 
 모델 비교에서 연습용 문제로 한 번씩 돌려 본 결과(훑어보기)는 `<모델>_dev_<YYYYMMDD>.md` 로 쓴다.
@@ -191,3 +193,54 @@ python -m eval.run_context_eval --only compatibility             # 하나만 (co
 
 `compatibility` 는 실제 별칭 사전과 충돌 규칙(DB)을, `bundle` 은 실제 S6 경로(DB · 임베딩 · LLM)를 쓴다.
 `bundle` 은 합성 사용자가 적재돼 있어야 한다(`python -m eval.load_synthetic`).
+
+## Compose 평가 묶음
+
+추천 이유 문장을 쓰는 모델을 견줄 때 모델에 주는 입력이다(`eval/golden/compose/`). 사람이 쓰지 않고,
+시나리오 골든셋을 실제 추천 경로로 돌려 이유 문장 LLM 에 들어가는 입력을 받아 적어 만든다.
+생성 프롬프트가 없으므로, 만든 날짜와 커밋, 건수를 `eval/prompts/compose_reason_v<n>.md` 에 남긴다.
+
+```bash
+python -m eval.make_compose_cases                                   # 전부 만들어 저장한다
+python -m eval.make_compose_cases --only scenario-g-0004 --out -    # 한 건만 화면에 낸다
+python -m eval.make_compose_cases --check                           # 만든 묶음에서 모델 입력이 같은 건을 찾는다
+```
+
+실제 키와 DB 를 쓰고, 합성 사용자가 적재돼 있어야 한다(`python -m eval.load_synthetic`).
+이유 문장 LLM 은 부르지 않는다. `--check` 는 파일만 읽는다.
+
+조건 탐색, 조건 수정, 상품 평가 문제만 쓴다. 문제 하나가 묶음 한 건이고, split 과 번호는 원래 문제의
+것을 따른다(`scenario-g-0004` → `compose-g-0004`). 정답 문장은 없다. 모델이 쓴 문장을 근거에 대어 본다.
+
+사용자에 따라 달라지지 않는 추천은 문제가 달라도 모델 입력이 같아진다. 시험용의 건이 연습용의 건과
+입력이 같으면 연습용과 독립이 아니므로, 만들고 나면 그런 건을 알린다.
+
+| 칸 | 내용 |
+| --- | --- |
+| `input.conditions`, `input.cards` | LLM 에 그대로 보내는 입력 |
+| `input` 의 나머지 | 사람이 읽을 맥락. 어느 문제인지, 질의 요약, 채점에 쓴 프로필 |
+| `expected.evidence` | 문장이 사실인지 견줄 근거. 카드의 상품마다 점수 항목과 상품 정보 |
+
+모델 비교는 이 묶음으로 돈다. DB 와 추천 경로는 쓰지 않고, 서비스와 같은 프롬프트와 제한 시간으로 모델만 부른다.
+
+```bash
+python -m eval.run_compose_eval --model claude-haiku-5-5 --split dev --runs 1    # 연습용으로 한 번
+python -m eval.run_compose_eval --model claude-haiku-5-5 --dump haiku.json \
+    --out eval/reports/experiments/b_compose/claude-haiku-5-5_<날짜>.md           # 시험용 3번, 실행 결과도 남긴다
+python -m eval.run_compose_eval --load haiku.json --out ...                      # 모델을 부르지 않고 다시 채점만
+python -m eval.run_compose_eval --rule --runs 1                                  # LLM 없이 규칙 문장으로 잰다 (기준선)
+```
+
+카드마다 문장이 실제로 쓰였는지, 쓰인 문장에 근거와 다른 가격, 수치, 성분이 있는지, 시간과 비용을
+잰다(`eval/compose_metrics.py`). 측정 규칙은 연습용(dev)을 보고만 고치고, 리포트 수치는 시험용(test)으로 낸다.
+
+문장이 더 나은지는 사람이 본다. 저장해 둔 실행 결과로, 모델 이름을 가리고 문장을 나란히 놓은 시트를 만든다.
+
+```bash
+python -m eval.compose_sheet make                                    # 시트(sheet.md)와 답 양식(answers_template.csv)을 만든다
+python -m eval.compose_sheet tally <폴더>/answers_*.csv              # 평가자들이 채운 답을 모아 표로 낸다
+```
+
+평가자는 답 양식을 `answers_<이름>.csv` 로 복사해 채운다. 빈 답 양식은 채운 답과 같은 폴더에 있어도
+모을 때 뺀다. 어느 글자가 어느 모델인지는 추천마다 섞고,
+그 순서는 묶음 id 와 씨앗 값으로 정해진다. 글자와 모델을 잇는 표는 파일로 두지 않는다.
