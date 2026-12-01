@@ -655,9 +655,17 @@ def to_markdown(
 
     모든_실행 = [t for run in runs for t in run]
     판정들 = [(t, 판정) for t in 모든_실행 for 판정 in judge(t, groups)]
+    호출_수 = sum(len(t.calls) for t in 모든_실행)
     호출_실패 = sum(bool(t.error) for t in 모든_실행)
     양식_어김 = sum(not t.error and not isinstance(t.answer, dict) for t in 모든_실행)
-    줄 += ["", f"호출 {len(모든_실행)}번 중 실패 {호출_실패}번, 답이 JSON 객체가 아닌 것 {양식_어김}번이다."]
+    # 평가 한 번은 묶음 한 건에 답을 한 번 받은 것이다. 규칙 문장으로 잰 실행은 평가만 있고 LLM 호출이 없다
+    건수 = {len(run) for run in runs}
+    평가 = f"평가 {len(모든_실행)}번" + (f"({건수.pop()}건을 {len(runs)}번)" if len(건수) == 1 else "")
+    if 호출_수 or 호출_실패 or 양식_어김:
+        뒷말 = f"호출이 실패한 평가 {호출_실패}번, 답이 JSON 객체가 아닌 평가 {양식_어김}번이다."
+    else:
+        뒷말 = "LLM 을 부르지 않아 호출 실패와 답의 양식은 해당하지 않는다."
+    줄 += ["", f"{평가}, LLM 호출 {호출_수}번이다. {뒷말}"]
 
     줄 += ["", "## 경로별", "", "반복 실행을 모두 합쳐 계산했다.", "",
            "| 경로 | 카드 | 쓰인 비율 | 사실과 다른 내용이 든 문장 비율 |", "| --- | ---: | ---: | ---: |"]
