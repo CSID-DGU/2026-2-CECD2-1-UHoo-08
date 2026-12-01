@@ -522,7 +522,7 @@ def summarize_run(trials: Sequence[Trial], groups: Sequence[tuple[str, ...]]) ->
     시간 = [t.seconds for t in trials]
     호출 = [c for t in trials for c in t.calls]
     return {
-        "LLM 문장이 실제로 쓰인 비율": _비율(쓰임, 전체),
+        "문장이 실제로 쓰인 비율": _비율(쓰임, 전체),
         "호출이 실패한 카드 비율": _비율(상태[FAILED], 전체),
         "양식을 못 지킨 답의 카드 비율": _비율(상태[BAD_FORMAT], 전체),
         "문장이 오지 않은 카드 비율": _비율(상태[NO_SENTENCE], 전체),

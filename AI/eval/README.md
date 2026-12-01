@@ -227,7 +227,7 @@ python -m eval.run_compose_eval --load haiku.json --out ...                     
 python -m eval.run_compose_eval --rule --runs 1                                  # LLM 없이 규칙 문장으로 잰다 (기준선)
 ```
 
-카드마다 LLM 문장이 실제로 쓰였는지, 쓰인 문장에 근거와 다른 가격, 수치, 성분이 있는지, 시간과 비용을
+카드마다 문장이 실제로 쓰였는지, 쓰인 문장에 근거와 다른 가격, 수치, 성분이 있는지, 시간과 비용을
 잰다(`eval/compose_metrics.py`). 측정 규칙은 연습용(dev)을 보고만 고치고, 리포트 수치는 시험용(test)으로 낸다.
 
 문장이 더 나은지는 사람이 본다. 저장해 둔 실행 결과로, 모델 이름을 가리고 문장을 나란히 놓은 시트를 만든다.

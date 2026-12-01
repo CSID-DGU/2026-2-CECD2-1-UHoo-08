@@ -299,7 +299,7 @@ def test_카드와_쓰인_문장을_세어_비율을_낸다():
         Trial(실패한_건, None, seconds=15.0, calls=[_호출(0, 0, 15.0)], error="TimeoutError()"),
     ], _묶음들)
 
-    assert 요약["LLM 문장이 실제로 쓰인 비율"] == pytest.approx(3 / 7)
+    assert 요약["문장이 실제로 쓰인 비율"] == pytest.approx(3 / 7)
     assert 요약["호출이 실패한 카드 비율"] == pytest.approx(2 / 7)
     assert 요약["글자 수를 넘긴 카드 비율"] == pytest.approx(1 / 7)
     assert 요약["금지 표현이 든 카드 비율"] == pytest.approx(1 / 7)
@@ -327,7 +327,7 @@ def test_점수_숫자만_쓴_문장은_사실과_다른_문장으로_세지_않
 
 def test_쓰인_문장이_없으면_문장_비율은_비운다():
     요약 = 측정.summarize_run([Trial(_건(), None)], _묶음들)
-    assert 요약["LLM 문장이 실제로 쓰인 비율"] == 0 and 요약["양식을 못 지킨 답의 카드 비율"] == 1.0
+    assert 요약["문장이 실제로 쓰인 비율"] == 0 and 요약["양식을 못 지킨 답의 카드 비율"] == 1.0
     assert 요약["사실과 다른 내용이 든 문장 비율"] is None and 요약["문장 글자 수 평균"] is None
     assert 요약["호출당 입력 토큰"] is None
 
@@ -379,7 +379,7 @@ def test_리포트는_측정값과_걸린_문장과_예시를_싣는다():
 
     assert 본문.startswith("# Compose 모델 비교: qwen-plus\n\n- 날짜: 2026-11-30\n")
     assert "- 반복: 2번" in 본문
-    assert "| LLM 문장이 실제로 쓰인 비율 | 60.0% | 0.0% | 60.0%, 60.0% |" in 본문
+    assert "| 문장이 실제로 쓰인 비율 | 60.0% | 0.0% | 60.0%, 60.0% |" in 본문
     assert "| 반복해도 문장이 같았던 카드 비율 | 100.0% | - | - |" in 본문
     assert "호출 6번 중 실패 0번, 답이 JSON 객체가 아닌 것 2번이다." in 본문
     assert "| `S1_EVALUATE` | 2 | 100.0% | 0.0% |" in 본문

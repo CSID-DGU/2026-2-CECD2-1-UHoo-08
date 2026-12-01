@@ -180,7 +180,7 @@ def test_규칙_문장으로_잰_결과는_기준선으로_적는다(tmp_path, m
     assert 본문.startswith("# Compose 모델 비교: 규칙 문장 (LLM 없음)\n")
     assert "- 모델: LLM 을 부르지 않음" in 본문 and "- 부르는 곳: LLM 을 부르지 않음" in 본문
     assert "응답 제한 시간" not in 본문
-    assert "| LLM 문장이 실제로 쓰인 비율 | 50.0% |" in 본문 and "| 문장이 오지 않은 카드 비율 | 50.0% |" in 본문
+    assert "| 문장이 실제로 쓰인 비율 | 50.0% |" in 본문 and "| 문장이 오지 않은 카드 비율 | 50.0% |" in 본문
     assert "| 추천 1,000건당 비용(달러) | 0.000 |" in 본문
     assert "“조건 일치, 내 피부 적합 점수가 높아요”" in 본문
 

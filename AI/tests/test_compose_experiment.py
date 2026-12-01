@@ -79,5 +79,5 @@ def test_규칙_문장으로_재면_모델을_부르지_않고_기준선으로_�
     assert 본문.startswith("# Compose 모델 비교: 규칙 문장 (LLM 없음)\n")
     # 호출 기록이 하나도 없다
     assert "- 모델: LLM 을 부르지 않음" in 본문 and "| 호출당 입력 토큰 | - |" in 본문
-    assert "| LLM 문장이 실제로 쓰인 비율 | 50.0% |" in 본문
+    assert "| 문장이 실제로 쓰인 비율 | 50.0% |" in 본문
     assert "“조건 일치, 내 피부 적합 점수가 높아요”" in 본문
