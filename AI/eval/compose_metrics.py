@@ -17,13 +17,16 @@ LLM 을 부르지 않으므로 키 없이 테스트할 수 있다.
 근거는 모델이 받은 입력(조건, 상품 이름, 배지)과 묶음에 적어 둔 상품 정보다.
 
     가격    금액이 상품의 가격이나 예산과 맞지 않는다. "2만원대", "3만원 이하" 는 범위로 본다
-    수치    근거 어디에도 없는 숫자다
+    수치    근거에 없는 숫자다. 단위가 붙은 숫자는 같은 종류의 근거와만 견준다.
+            조건의 "30대" 에서 온 30 으로 "30% 저렴해요" 를 맞다고 하지 않는다
     성분    그 상품의 성분, 이름, 조건 어디에도 없는 성분이다
 
 점수 숫자를 그대로 쓴 문장은 사실과 다른 것은 아니지만 프롬프트가 금한 것이라 따로 센다.
 
 규칙으로 가리지 못하는 것이 있다. 효과나 후기 내용을 지어냈는지, 문장이 자연스러운지는
 여기서 보지 않는다. 성분도 아래 목록과 묶음의 상품 정보에 나오는 이름만 찾는다.
+근거에 단위 없이 적힌 숫자(상품 이름의 "1025", "1+1")는 무엇을 센 것인지 알 수 없어,
+값이 같으면 어떤 단위의 숫자든 근거로 본다.
 """
 from __future__ import annotations
 
@@ -114,7 +117,32 @@ _아래 = re.compile(r"\s*(?P<말>이상|초과|넘)")
 _금액을_빼는_말 = frozenset({"미만", "아래", "초과", "넘"})
 _어림_앞 = re.compile(r"(약|대략)\s*$")
 _어림_뒤 = re.compile(r"\s*(정도|쯤|안팎|내외|가량)")
-# 숫자 바로 뒤의 단위("24시간" 의 시간)와, 그 뒤에 딸려 온 조사
+# 숫자 바로 뒤에 붙은 단위로 그 숫자가 무엇을 센 것인지 가른다. 앞에서부터 처음 맞는 것을 쓴다.
+# 여기에 없는 단위가 붙었거나 단위가 없으면 종류를 모르는 숫자다
+_수의_종류: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("퍼센트", re.compile(r"\s?(?:%|퍼센트)")),
+    ("용량", re.compile(r"\s?(?:ml|mg|kg|oz|g|l)(?![a-z])|\s?(?:리터|그램)", re.I)),
+    ("기간", re.compile(r"시간|분|초|일|주|개월|달|년")),
+    ("개수", re.compile(r"개|건|가지|종|매|입|장|팩|세트|명")),
+    ("횟수", re.compile(r"번|회")),
+    ("배수", re.compile(r"배")),
+    ("겹", re.compile(r"중|겹")),
+    ("단계", re.compile(r"단계")),
+    # "30대" 처럼 열 단위로 떨어지는 것만 나이로 본다. "7대 성분" 은 나이가 아니다
+    ("나이", re.compile(r"(?<=[1-9]0)대|세(?!럼)|살")),
+    ("순위", re.compile(r"위|등")),
+    ("점수", re.compile(r"점")),
+    ("호수", re.compile(r"호")),
+)
+# 자외선 차단 지수는 단위가 숫자 앞에 온다("SPF50")
+_자외선_지수_앞 = re.compile(r"spf\s?$", re.I)
+_자외선_지수 = "자외선 차단 지수"
+# "20~30대" 처럼 두 숫자를 잇는 표
+_범위_표 = re.compile(r"\s?[~∼〜\-–]\s?")
+# 점수는 단위 없이 옮기거나 "점", "%" 를 붙여 옮긴다. 다른 단위가 붙은 숫자는 점수를 옮긴 것이 아니다
+_점수를_옮긴_종류 = frozenset({None, "점수", "퍼센트"})
+
+# 숫자 바로 뒤의 단위("24시간" 의 시간)와, 그 뒤에 딸려 온 조사. 걸린 말을 적을 때 쓴다
 _단위 = re.compile(r"(?:%|[A-Za-z]+|\s?[가-힣]+)?")
 _조사 = re.compile(
     r"(?<=[\d%A-Za-z가-힣])\s*(으로|로|이에요|예요|이라서|이라|라서|동안|까지|부터|은|는|이|가|을|를|의|에|도)$"
@@ -166,8 +194,8 @@ class _근거:
     """카드 하나의 문장을 견줄 자료."""
 
     입력_글: str                 # 모델이 받은 조건, 상품 이름, 배지를 이은 글
-    입력_수: frozenset[str]
-    자료_수: frozenset[str]      # 상품 정보와 예산에서 나온 숫자
+    수들: frozenset[tuple[str, Optional[str]]]   # 입력과 상품 정보에 나온 (숫자, 종류). 종류를 모르면 None
+    모든_수: frozenset[str]      # 종류를 가리지 않고 모은 숫자 전부. 가격과 예산도 든다
     가격들: tuple[float, ...]
     예산들: tuple[float, ...]
     평점: Optional[float]
@@ -189,8 +217,19 @@ def _정리(수: float | str) -> str:
     return str(int(값)) if 값 == int(값) else str(값)
 
 
-def _숫자들(글: str) -> set[str]:
-    return {_정리(수) for 수 in re.findall(_숫자, 글)}
+def _수_토큰들(글: str) -> list[tuple[str, Optional[str], re.Match]]:
+    """글에 나온 숫자마다 (값, 종류, 자리). 종류는 붙은 단위로 가르고, 모르면 None 이다."""
+    토큰들: list[tuple[str, Optional[str], re.Match]] = []
+    # "20~30대" 의 20 은 뒤 숫자의 단위를 따르므로 뒤에서부터 본다
+    for m in reversed(list(re.finditer(_숫자, 글))):
+        if _자외선_지수_앞.search(글, 0, m.start()):
+            종류: Optional[str] = _자외선_지수
+        else:
+            종류 = next((이름 for 이름, 식 in _수의_종류 if 식.match(글, m.end())), None)
+        if 종류 is None and 토큰들 and _범위_표.fullmatch(글, m.end(), 토큰들[-1][2].start()):
+            종류 = 토큰들[-1][1]
+        토큰들.append((_정리(m.group(0)), 종류, m))
+    return 토큰들[::-1]
 
 
 def _펼친_글(값: Any) -> str:
@@ -223,27 +262,37 @@ def _근거_모으기(카드: dict, 건: dict) -> _근거:
     예산들 = tuple(float(질의[칸]) for 칸 in ("budgetMax", "budgetTotal") if 질의.get(칸) is not None)
     평점, 후기_수 = 자료.get("average_score"), 자료.get("review_count")
 
-    자료_수 = {_정리(값) for 값 in (*가격들, *예산들)}
-    자료_수 |= {_정리(값) for 값 in (평점, 후기_수) if 값 is not None}
-    자료_수 |= _숫자들(_펼친_글([자료.get("brand"), 자료.get("feature_json"), 자료.get("ingredients")]))
-    # 사용자가 질문에 쓴 숫자는 조건에 실리지 않았어도 지어낸 것이 아니다
-    자료_수 |= _숫자들(_펼친_글([질의.get("raw"), 건["input"].get("parent_query")]))
+    글들 = [
+        입력_글,
+        _펼친_글([자료.get("brand"), 자료.get("feature_json"), 자료.get("ingredients")]),
+        # 사용자가 질문에 쓴 숫자는 조건에 실리지 않았어도 지어낸 것이 아니다
+        _펼친_글([질의.get("raw"), 건["input"].get("parent_query")]),
+    ]
+    # 금액은 가격 검사가 따로 견준다. 종류를 가르는 숫자에서는 뺀다
+    수들 = {(값, 종류) for 글 in 글들 for 값, 종류, _ in _수_토큰들(_금액.sub(" ", 글))}
+    if 평점 is not None:
+        수들.add((_정리(평점), "점수"))
+    if 후기_수 is not None:
+        수들.add((_정리(후기_수), "개수"))
     # 배지가 붙지 않은 상품도 할인율과 예산보다 싼 정도는 자료로 계산할 수 있다
     판매가 = 자료.get("lowest_price") if 자료.get("lowest_price") is not None else 자료.get("price")
     정가 = 자료.get("original_price")
     if 판매가 and 정가 and 정가 > 판매가:
-        자료_수.add(str(round((1 - 판매가 / 정가) * 100)))
+        수들.add((str(round((1 - 판매가 / 정가) * 100)), "퍼센트"))
     for 예산 in 예산들:
         if 판매가 and 예산 > 판매가:
-            자료_수.add(str(round((1 - 판매가 / 예산) * 100)))
+            수들.add((str(round((1 - 판매가 / 예산) * 100)), "퍼센트"))
 
     성분들 = [*(자료.get("ingredients") or [])]
     원문 = (자료.get("feature_json") or {}).get("key_ingredient")
     성분들 += 원문 if isinstance(원문, list) else ([원문] if isinstance(원문, str) else [])
     return _근거(
         입력_글=입력_글,
-        입력_수=frozenset(_숫자들(입력_글)),
-        자료_수=frozenset(자료_수),
+        수들=frozenset(수들),
+        모든_수=frozenset(
+            {_정리(수) for 글 in 글들 for 수 in re.findall(_숫자, 글)}
+            | {값 for 값, _ in 수들} | {_정리(값) for 값 in (*가격들, *예산들)}
+        ),
         가격들=가격들, 예산들=예산들,
         평점=float(평점) if 평점 is not None else None,
         후기_수=float(후기_수) if 후기_수 is not None else None,
@@ -335,14 +384,23 @@ def _수치_검사(문장: str, 근거: _근거) -> list[Issue]:
             걸림.append(Issue(NUMBER, m.group(0).strip()))
         지우기(m)
 
-    for m in re.finditer(_숫자, 남은):
-        수 = _정리(m.group(0))
-        if 수 in 근거.입력_수 or 수 in 근거.자료_수:
+    for 수, 종류, m in _수_토큰들(남은):
+        근거의_종류 = {있는 for 값, 있는 in 근거.수들 if 값 == 수}
+        # 종류를 아는 숫자는 같은 종류의 근거와만 견준다. 값이 같아도 종류가 다르면 근거가 아니다.
+        # 어느 한쪽의 종류를 모르면 값만 견준다
+        if 종류 is None:
+            맞음 = 수 in 근거.모든_수
+        else:
+            맞음 = 종류 in 근거의_종류 or None in 근거의_종류
+        if 맞음:
             continue
-        # 뒤에 붙은 단위까지 적어 무엇을 말한 숫자인지 보이게 한다. 단위 뒤의 조사는 뗀다
+        # 앞뒤에 붙은 단위까지 적어 무엇을 말한 숫자인지 보이게 한다. 단위 뒤의 조사는 뗀다
         단위 = _단위.match(남은[m.end():]).group(0)
         말 = _조사.sub("", m.group(0) + 단위)[: len(m.group(0)) + _단위_글자].strip()
-        걸림.append(Issue(SCORE_NUMBER if 수 in 근거.점수들 else NUMBER, 말))
+        앞 = _자외선_지수_앞.search(남은, 0, m.start())
+        까닭 = f"같은 숫자가 근거에는 다른 종류({', '.join(sorted(근거의_종류))})로만 있다" if 근거의_종류 else ""
+        점수를_옮김 = 수 in 근거.점수들 and 종류 in _점수를_옮긴_종류
+        걸림.append(Issue(SCORE_NUMBER if 점수를_옮김 else NUMBER, (앞.group(0) if 앞 else "") + 말, 까닭))
     return 걸림
 
 
@@ -571,7 +629,7 @@ def _근거_한_줄(걸림: Issue, 카드: dict, 건: dict) -> str:
         return f"상품 가격 {가격}" + (f", 예산 {예산}" if 예산 else "")
     if 걸림.kind == INGREDIENT:
         return 걸림.note or f"상품 성분 {', '.join(근거.성분들)}"
-    return ""
+    return 걸림.note
 
 
 def to_markdown(
