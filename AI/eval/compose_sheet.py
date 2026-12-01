@@ -16,6 +16,7 @@
 대신 내보내는 규칙 문장을 싣는다.
 
 답 양식은 평가자마다 answers_<이름>.csv 로 복사해 채운다. 파일 이름의 <이름> 이 평가자 이름이 된다.
+빈 답 양식(answers_template.csv)은 채운 답과 같은 폴더에 있어 answers_*.csv 에 함께 잡힌다. 모을 때는 뺀다.
 """
 from __future__ import annotations
 
@@ -31,6 +32,8 @@ from typing import Sequence
 
 RUNS_DIR = Path(__file__).resolve().parent / "reports" / "experiments" / "b_compose" / "runs"
 OUT_DIR = RUNS_DIR.parent / "human"
+# make 가 만드는 빈 답 양식의 파일 이름
+TEMPLATE_NAME = "answers_template.csv"
 
 # 시트에 올리는 모델. 본 측정에서 견준 넷이다
 MODELS = ("qwen-plus", "claude-haiku-5-5", "gemini-3.5-flash-lite", "claude-sonnet-5-5")
@@ -52,7 +55,7 @@ _안내 = """# Compose 사람 평가 시트
 
 1. 추천마다 질문, 조건, 카드(상품 이름, 점수가 높은 항목, 배지)를 본다. 문장을 쓴 모델도 이것만 받았다.
 2. 묶음을 세로로 읽는다. 한 묶음이 사용자가 한 화면에서 보게 될 문장들이다.
-3. 답 양식(`answers_template.csv`)을 `answers_<이름>.csv` 로 복사해 추천마다 두 칸을 채운다.
+3. 답 양식(`{답_양식}`)을 `answers_<이름>.csv` 로 복사해 추천마다 두 칸을 채운다.
    - 가장 나은 것: 사용자가 카드에서 읽기에 가장 나은 묶음의 글자 하나. 정말 가릴 수 없을 때만 둘을 쉼표로 적는다
    - 근거 없는 말이 있는 것: 질문, 조건, 카드에 없는 성분, 효과, 후기, 숫자를 말한 문장이 든 묶음의 글자.
      여럿이면 쉼표로 적고, 없으면 비운다
@@ -95,7 +98,9 @@ def make_sheet(
     models: Sequence[str] = MODELS, cards: int = 카드_수, seed: int = SEED,
 ) -> str:
     """시트 본문. trials 는 {모델: {묶음 id: 그 묶음에 답한 기록}} 이다."""
-    줄 = [_안내.format(모델_수=len(models), 글자들=", ".join(LABELS[:len(models)]), 카드_수=cards)]
+    줄 = [_안내.format(
+        모델_수=len(models), 글자들=", ".join(LABELS[:len(models)]), 카드_수=cards, 답_양식=TEMPLATE_NAME,
+    )]
     for 번호, 건 in enumerate(cases, start=1):
         입력 = 건["input"]
         글자 = labels_for(건["id"], models, seed)
@@ -142,6 +147,11 @@ def read_answers(path: Path) -> dict[str, dict[str, list[str]]]:
                          "unsupported": _글자들(줄.get("근거 없는 말이 있는 것"))}
             for 줄 in csv.DictReader(f) if (줄.get("묶음") or "").strip()
         }
+
+
+def answer_files(paths: Sequence[str]) -> list[Path]:
+    """받은 경로에서 모을 답 파일만 고른다. 빈 답 양식은 평가자의 답이 아니므로 뺀다."""
+    return [Path(경로) for 경로 in paths if Path(경로).name != TEMPLATE_NAME]
 
 
 def tally(
@@ -248,13 +258,16 @@ def main() -> None:
         (폴더 / "sheet.md").write_text(
             make_sheet(묶음, 기록들, models=models, cards=args.cards, seed=args.seed), encoding="utf-8")
         # 엑셀에서 한글이 깨지지 않게 맨 앞에 표시 글자를 붙여 저장한다
-        (폴더 / "answers_template.csv").write_text(answer_template(묶음), encoding="utf-8-sig")
-        print(f"저장: {폴더 / 'sheet.md'}, {폴더 / 'answers_template.csv'} (추천 {len(묶음)}건)", file=sys.stderr)
+        (폴더 / TEMPLATE_NAME).write_text(answer_template(묶음), encoding="utf-8-sig")
+        print(f"저장: {폴더 / 'sheet.md'}, {폴더 / TEMPLATE_NAME} (추천 {len(묶음)}건)", file=sys.stderr)
         return
 
-    if not args.answers:
+    파일들 = answer_files(args.answers)
+    if not 파일들:
         ap.error("tally 에는 채운 답 파일을 준다")
-    answers = {Path(경로).stem.removeprefix("answers_"): read_answers(Path(경로)) for 경로 in args.answers}
+    if len(파일들) < len(args.answers):
+        print(f"빈 답 양식({TEMPLATE_NAME})은 빼고 모은다", file=sys.stderr)
+    answers = {파일.stem.removeprefix("answers_"): read_answers(파일) for 파일 in 파일들}
     본문 = tally_markdown(tally(answers, models=models, seed=args.seed))
     if args.out:
         Path(args.out).write_text(본문 + "\n", encoding="utf-8")

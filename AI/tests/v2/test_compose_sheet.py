@@ -158,6 +158,12 @@ def test_시트에_없는_글자를_적은_답이_있으면_멈춘다():
         시트.tally({"하림": {"compose-g-0004": {"best": ["E"], "unsupported": []}}}, models=_모델들)
 
 
+def test_모을_답_파일에서_빈_답_양식은_뺀다():
+    # 답과 같은 폴더에 있어 answers_*.csv 로 주면 함께 잡힌다
+    경로들 = ["human/answers_민수.csv", "human/answers_template.csv", "human/answers_하림.csv"]
+    assert [파일.name for 파일 in 시트.answer_files(경로들)] == ["answers_민수.csv", "answers_하림.csv"]
+
+
 # 명령
 
 def test_저장해_둔_실행_결과로_시트와_답_양식을_만들고_채운_답을_모은다(tmp_path, monkeypatch, capsys):
@@ -186,13 +192,21 @@ def test_저장해_둔_실행_결과로_시트와_답_양식을_만들고_채운
     채운 = 폴더 / "answers_하림.csv"
     채운.write_text(양식.replace("compose-g-0004,,", f"compose-g-0004,{_글자('compose-g-0004', 'qwen-plus')},"),
                     encoding="utf-8-sig")
-    monkeypatch.setattr(sys, "argv", ["compose_sheet", "tally", str(채운)])
+    # 문서에 적은 대로 answers_*.csv 를 주면 빈 답 양식도 함께 온다. 평가자로 세지 않는다
+    받은 = sorted(str(파일) for 파일 in 폴더.glob("answers_*.csv"))
+    assert len(받은) == 2
+    monkeypatch.setattr(sys, "argv", ["compose_sheet", "tally", *받은])
     capsys.readouterr()
     시트.main()
-    assert "| qwen-plus | 1 | 100.0% | 하림 1 | 0 |" in capsys.readouterr().out
+    나온 = capsys.readouterr()
+    assert "## 사람 평가 (평가자 1명, 추천 2건)" in 나온.out and "template" not in 나온.out
+    assert "| qwen-plus | 1 | 100.0% | 하림 1 | 0 |" in 나온.out
+    assert "- 평가자가 모두 같은 모델을 고른 추천: 1 / 1" in 나온.out and "- 가장 나은 것을 비워 둔 칸: 1" in 나온.out
+    assert "빈 답 양식(answers_template.csv)은 빼고 모은다" in 나온.err
 
 
-def test_답을_모을_때는_답_파일을_줘야_한다(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["compose_sheet", "tally"])
+@pytest.mark.parametrize("받은", [[], ["human/answers_template.csv"]])
+def test_답을_모을_때는_채운_답_파일을_줘야_한다(받은, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["compose_sheet", "tally", *받은])
     with pytest.raises(SystemExit):
         시트.main()

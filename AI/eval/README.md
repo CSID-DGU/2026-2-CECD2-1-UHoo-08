@@ -237,5 +237,6 @@ python -m eval.compose_sheet make                                    # 시트(sh
 python -m eval.compose_sheet tally <폴더>/answers_*.csv              # 평가자들이 채운 답을 모아 표로 낸다
 ```
 
-평가자는 답 양식을 `answers_<이름>.csv` 로 복사해 채운다. 어느 글자가 어느 모델인지는 추천마다 섞고,
+평가자는 답 양식을 `answers_<이름>.csv` 로 복사해 채운다. 빈 답 양식은 채운 답과 같은 폴더에 있어도
+모을 때 뺀다. 어느 글자가 어느 모델인지는 추천마다 섞고,
 그 순서는 묶음 id 와 씨앗 값으로 정해진다. 글자와 모델을 잇는 표는 파일로 두지 않는다.
