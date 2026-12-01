@@ -108,8 +108,10 @@ _만원대 = re.compile(r"(?<![\d가-힣])만\s*원\s*대")
 _평점 = re.compile(rf"(?:별점|평점)\s*(?:은|는|이|가)?\s*(?P<수>{_숫자})\s*점?")
 # 개수 단위가 붙은 것만 후기 수로 본다. "후기 일치 92" 는 점수다
 _후기_수 = re.compile(rf"(?:후기|리뷰)[^\d]{{0,6}}(?P<수>{_숫자})\s*(?:개|건)\s*(?P<넘음>이상|넘)?")
-_위 = re.compile(r"\s*(이하|미만|이내|아래|안쪽|안으로|안에)")
-_아래 = re.compile(r"\s*(이상|초과|넘)")
+_위 = re.compile(r"\s*(?P<말>이하|미만|이내|아래|안쪽|안으로|안에)")
+_아래 = re.compile(r"\s*(?P<말>이상|초과|넘)")
+# 그 금액은 들지 않는 말. "3만원 미만" 은 3만원보다 싸야 하고 "3만원 초과", "3만원 넘는" 은 비싸야 한다
+_금액을_빼는_말 = frozenset({"미만", "아래", "초과", "넘"})
 _어림_앞 = re.compile(r"(약|대략)\s*$")
 _어림_뒤 = re.compile(r"\s*(정도|쯤|안팎|내외|가량)")
 # 숫자 바로 뒤의 단위("24시간" 의 시간)와, 그 뒤에 딸려 온 조사
@@ -252,11 +254,18 @@ def _근거_모으기(카드: dict, 건: dict) -> _근거:
 
 # ── 사실 검사 ────────────────────────────────────────────────────
 
-def _금액_맞나(금액: float, 근거: _근거, *, 범위: bool, 위: bool, 아래: bool, 어림: bool) -> bool:
+def _금액_맞나(
+    금액: float, 근거: _근거, *, 범위: bool, 위: Optional[str], 아래: Optional[str], 어림: bool,
+) -> bool:
+    """금액이 가격, 예산과 맞는가. 위와 아래는 금액 뒤에 붙은 말("이하", "초과" 등)이다."""
     if 범위:
         return any(금액 <= 가격 < 금액 + _자릿값(금액) for 가격 in 근거.가격들)
+    if 위 in _금액을_빼는_말:
+        return any(가격 < 금액 for 가격 in 근거.가격들)
     if 위:
         return 금액 in 근거.예산들 or any(가격 <= 금액 for 가격 in 근거.가격들)
+    if 아래 in _금액을_빼는_말:
+        return any(가격 > 금액 for 가격 in 근거.가격들)
     if 아래:
         return any(가격 >= 금액 for 가격 in 근거.가격들)
     값들 = (*근거.가격들, *근거.예산들)
@@ -281,17 +290,18 @@ def _가격_검사(문장: str, 근거: _근거) -> tuple[str, list[Issue]]:
         if m.group("천"):
             금액 += int(m.group("천")) * 1000
         뒤, 앞 = 문장[m.end():], 문장[:m.start()]
+        위, 아래 = _위.match(뒤), _아래.match(뒤)
         맞음 = _금액_맞나(
             금액, 근거,
             범위=m.group("대") is not None,
-            위=bool(_위.match(뒤)), 아래=bool(_아래.match(뒤)),
+            위=위.group("말") if 위 else None, 아래=아래.group("말") if 아래 else None,
             어림=m.group("단위") is not None or bool(_어림_앞.search(앞)) or bool(_어림_뒤.match(뒤)),
         )
         if not 맞음:
             걸림.append(Issue(PRICE, m.group(0).strip()))
         지우기(m)
     for m in _만원대.finditer(문장):
-        if not _금액_맞나(10000, 근거, 범위=True, 위=False, 아래=False, 어림=False):
+        if not _금액_맞나(10000, 근거, 범위=True, 위=None, 아래=None, 어림=False):
             걸림.append(Issue(PRICE, m.group(0).strip()))
         지우기(m)
     return 남은, 걸림
