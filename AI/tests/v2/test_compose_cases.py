@@ -165,6 +165,31 @@ async def test_조건_수정은_이전_검색이_아니라_이번_결과의_입�
     assert 만든["cases"] == [] and 만든["skipped"] == ["scenario-g-0081"]
 
 
+def _묶음_건(번호, split, 조건=("촉촉",), pid="p1", 점수=93, 피부="DRY"):
+    카드 = {**_카드(pid), "top_items": [{"label": "내 피부 적합", "score": 점수}]}
+    상태 = {**_상태(pid), "user_profile": {"skin_type": 피부}}
+    return 도구.build_case(_문제(f"scenario-g-{번호:04d}", split=split), list(조건), [카드], 상태)
+
+
+def test_모델_입력이_같은_건끼리_모은다():
+    묶음 = [
+        _묶음_건(1, "dev", pid="p2"), _묶음_건(2, "dev", pid="p2"),
+        # 사용자가 달라도 조건과 카드가 같으면 모델은 같은 입력을 받는다
+        _묶음_건(3, "dev"), _묶음_건(4, "test", 피부="OILY"),
+        _묶음_건(5, "dev", 점수=88),                  # 카드의 점수가 다르다
+        _묶음_건(6, "test", 조건=("촉촉", "크림")),    # 조건이 다르다
+    ]
+    assert [[건["id"] for 건 in 건들] for 건들 in 도구.same_inputs(묶음)] == [
+        ["compose-g-0001", "compose-g-0002"], ["compose-g-0003", "compose-g-0004"]]
+    # 시험용과 연습용에 걸친 것을 먼저 적는다
+    assert 도구.same_input_lines(묶음) == [
+        "모델 입력(조건, 카드)이 같은 건: 2묶음, 그중 시험용과 연습용에 걸친 것 1묶음",
+        "  시험용과 연습용: compose-g-0003(dev), compose-g-0004(test)",
+        "  같은 split: compose-g-0001(dev), compose-g-0002(dev)",
+    ]
+    assert 도구.same_input_lines(묶음[4:]) == ["모델 입력(조건, 카드)이 같은 건: 0묶음, 그중 시험용과 연습용에 걸친 것 0묶음"]
+
+
 def _실행(monkeypatch, 기록, 한_건, *인자):
     monkeypatch.setattr(러너, "read_golden", lambda split, only: (기록, ["s2_search_v1.jsonl"]))
     monkeypatch.setattr(도구, "_한_건_실제", 한_건)
@@ -172,7 +197,7 @@ def _실행(monkeypatch, 기록, 한_건, *인자):
     도구.main()
 
 
-def test_만든_묶음을_한_줄에_한_건씩_저장한다(tmp_path, monkeypatch):
+def test_만든_묶음을_한_줄에_한_건씩_저장한다(tmp_path, monkeypatch, capsys):
     async def 한_건(rec):
         return [(["촉촉"], [_카드("p1")])], _상태("p1")
 
@@ -183,6 +208,8 @@ def test_만든_묶음을_한_줄에_한_건씩_저장한다(tmp_path, monkeypat
     줄들 = 파일.read_text(encoding="utf-8").splitlines()
     assert [json.loads(줄)["id"] for 줄 in 줄들] == ["compose-g-0001", "compose-g-0003"]
     assert "촉촉" in 줄들[0]
+    # 두 건의 입력이 같다. 만들고 나면 알린다
+    assert "  같은 split: compose-g-0001(test), compose-g-0003(test)" in capsys.readouterr().err
 
 
 def test_이미_있는_파일은_덮어쓰지_않는다(tmp_path, monkeypatch):
@@ -207,3 +234,16 @@ def test_터진_문제가_있으면_만든_것은_저장하고_실패로_끝낸�
         _실행(monkeypatch, [_문제("scenario-g-0001"), _문제("scenario-g-0002")], 한_건, "--out", str(파일))
     assert 끝.value.code == 1
     assert [json.loads(줄)["id"] for 줄 in 파일.read_text(encoding="utf-8").splitlines()] == ["compose-g-0001"]
+
+
+def test_만든_묶음에서_입력이_같은_건을_찾을_때는_묶음을_만들지_않는다(tmp_path, monkeypatch, capsys):
+    async def 한_건(rec):
+        raise AssertionError("묶음을 만들지 않아야 한다")
+
+    파일 = tmp_path / "reason_v1.jsonl"
+    파일.write_text(도구._줄들([_묶음_건(18, "dev"), _묶음_건(41, "test")]), encoding="utf-8")
+    _실행(monkeypatch, [_문제("scenario-g-0001")], 한_건, "--check", str(파일))
+    assert capsys.readouterr().out.splitlines() == [
+        "모델 입력(조건, 카드)이 같은 건: 1묶음, 그중 시험용과 연습용에 걸친 것 1묶음",
+        "  시험용과 연습용: compose-g-0018(dev), compose-g-0041(test)",
+    ]

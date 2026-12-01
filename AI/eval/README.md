@@ -203,13 +203,17 @@ python -m eval.run_context_eval --only compatibility             # 하나만 (co
 ```bash
 python -m eval.make_compose_cases                                   # 전부 만들어 저장한다
 python -m eval.make_compose_cases --only scenario-g-0004 --out -    # 한 건만 화면에 낸다
+python -m eval.make_compose_cases --check                           # 만든 묶음에서 모델 입력이 같은 건을 찾는다
 ```
 
 실제 키와 DB 를 쓰고, 합성 사용자가 적재돼 있어야 한다(`python -m eval.load_synthetic`).
-이유 문장 LLM 은 부르지 않는다.
+이유 문장 LLM 은 부르지 않는다. `--check` 는 파일만 읽는다.
 
 조건 탐색, 조건 수정, 상품 평가 문제만 쓴다. 문제 하나가 묶음 한 건이고, split 과 번호는 원래 문제의
 것을 따른다(`scenario-g-0004` → `compose-g-0004`). 정답 문장은 없다. 모델이 쓴 문장을 근거에 대어 본다.
+
+사용자에 따라 달라지지 않는 추천은 문제가 달라도 모델 입력이 같아진다. 시험용의 건이 연습용의 건과
+입력이 같으면 연습용과 독립이 아니므로, 만들고 나면 그런 건을 알린다.
 
 | 칸 | 내용 |
 | --- | --- |
