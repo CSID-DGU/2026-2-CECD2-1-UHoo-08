@@ -15,11 +15,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional
 
 from google import genai
-from google.genai import types
 
 from config import settings
 from db.supabase_client import get_supabase
 from rules.product_types import CATEGORY_NAMES
+from services.gemini_search import organize, search_text
 
 _CATEGORY_LABEL = CATEGORY_NAMES
 
@@ -42,6 +42,21 @@ def _make_review_prompt(brand: str, name: str, n: int) -> str:
 - 긍정·중립·부정 리뷰를 골고루 포함
 - 광고성·도배성 리뷰 제외
 - 실제 리뷰를 찾을 수 없으면 빈 배열 반환"""
+
+
+def _make_search_prompt(brand: str, name: str, n: int) -> str:
+    """후기를 글로 받는 프롬프트. JSON 을 요구하지 않아야 모델이 웹을 검색한다."""
+    return (
+        f'올리브영에서 판매하는 "{brand} {name}" 제품의 실제 사용자 후기를 웹에서 검색해 {n}개까지 정리하라. '
+        "긍정, 중립, 부정을 골고루 넣고 평점을 알면 함께 적어라. "
+        "찾은 후기만 적고 지어내지 마라. 없으면 없다고 적어라."
+    )
+
+
+_정리_규칙 = (
+    "검색한 내용에 있는 후기만 넣는다. 개수가 모자라도 채우지 않는다. "
+    "평점이 적혀 있지 않으면 null 로 둔다."
+)
 
 
 def _parse_reviews(text: str) -> List[Dict[str, Any]]:
@@ -80,18 +95,12 @@ def _collect_for_product(
         # TODO(llm): 웹 검색 그라운딩을 쓰는 호출이라 services.llm 의 채팅 래퍼에
         #            맞지 않는다. 이런 호출을 따로 묶을 때 같이 정리한다.
         client = genai.Client(api_key=settings.GEMINI_API_KEY)
-        response = client.models.generate_content(
-            model=settings.GEMINI_MODEL,
-            contents=_make_review_prompt(brand, name, per_product),
-            config=types.GenerateContentConfig(
-                tools=[types.Tool(google_search=types.GoogleSearch())],
-                temperature=0,
-            ),
-        )
+        found = search_text(client, _make_search_prompt(brand, name, per_product))
+        text = organize(client, _make_review_prompt(brand, name, per_product), found, _정리_규칙)
     except Exception as e:
         return {"status": "error", "name": name, "brand": brand, "error": str(e)}
 
-    reviews = _parse_reviews(response.text or "")
+    reviews = _parse_reviews(text)
     payload = [
         {
             "product_id": product_id,
