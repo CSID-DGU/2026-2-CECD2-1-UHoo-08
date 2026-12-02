@@ -175,6 +175,46 @@ async def test_조건_수정을_도는_동안만_job을_메모리에서_읽는�
     assert job_store.load_job is 원래
 
 
+@pytest.mark.asyncio
+async def test_조건_수정_레코드는_이전_검색을_먼저_돌리고_그_결과를_job으로_읽으며_돈다(monkeypatch):
+    from services import job_store
+
+    돈_순서: list[str] = []
+
+    async def 돌리기(rec):
+        돈_순서.append(rec["id"])
+        if rec["id"].endswith("-parent"):
+            return {"scenario": "S2_SEARCH", "query_spec": {"request_type": "SEARCH"},
+                    "result": {"items": [{"productId": "p1"}]}}
+        이전 = await job_store.load_job(러너.parent_job_id(rec))
+        return {"result": {"items": 이전["result"]["items"]}, "product_meta": {"p1": {"name": "상품"}}}
+
+    monkeypatch.setattr(러너, "_돌리기", 돌리기)
+    원래 = job_store.load_job
+    rec = _수정_레코드()
+
+    상태 = await 러너.run_record(rec)
+    assert 돈_순서 == ["scenario-g-0081-parent", "scenario-g-0081"]
+    assert 상태["result"]["items"] == [{"productId": "p1"}]
+    assert job_store.load_job is 원래
+    # 판정에는 끝 상태의 결과와 상품 정보를 넘긴다
+    assert await 러너._한_건_실제(rec) == ({"items": [{"productId": "p1"}]}, {"p1": {"name": "상품"}})
+
+
+@pytest.mark.asyncio
+async def test_이전_검색이_없는_레코드는_한_번만_돈다(monkeypatch):
+    돈_순서: list[str] = []
+
+    async def 돌리기(rec):
+        돈_순서.append(rec["id"])
+        return {"result": {"items": []}}
+
+    monkeypatch.setattr(러너, "_돌리기", 돌리기)
+    assert await 러너.run_record(_레코드("scenario-g-0001")) == {"result": {"items": []}}
+    assert 돈_순서 == ["scenario-g-0001"]
+    assert await 러너._한_건_실제(_레코드("scenario-g-0001")) == ({"items": []}, {})
+
+
 # 홈 환경
 
 def test_홈_환경은_홈_실행과_같은_질의_해석으로_시작한다():
