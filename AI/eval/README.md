@@ -171,6 +171,7 @@ eval/reports/experiments/
   a_router/      시나리오 결정 (Normalize → Router)
   b_normalize/   Normalize 모델 비교. 모델 하나가 조건 하나다
   b_compose/     Compose 모델 비교. 모델 하나가 조건 하나다
+  b_weight/      Weight 모델 비교. 모델 하나가 조건 하나다
 ```
 
 모델 비교에서 연습용 문제로 한 번씩 돌려 본 결과(훑어보기)는 `<모델>_dev_<YYYYMMDD>.md` 로 쓴다.
@@ -265,3 +266,17 @@ python -m eval.make_weight_cases --check                           # 만든 묶�
 실제 키와 DB 를 쓰고, 합성 사용자가 적재돼 있어야 한다(`python -m eval.load_synthetic`).
 보정 LLM 은 부르지 않는다. 합성 사용자로 돌리면 모델 입력이 몇 가지로 몰려서, 모델에 묻는 입력은
 `inputs_v1.jsonl` 에 따로 둔다. 검색 목적은 두 파일에 없고 평가 도구가 바꿔 끼운다.
+
+모델 비교는 이 두 파일로 돈다. DB 와 추천 경로는 쓰지 않고, 서비스와 같은 프롬프트와 제한 시간으로 모델만 부른다.
+
+```bash
+python -m eval.run_weight_eval --model claude-haiku-5-5 --split dev --runs 1    # 연습용으로 한 번
+python -m eval.run_weight_eval --model claude-haiku-5-5 --dump haiku.json \
+    --out eval/reports/experiments/b_weight/claude-haiku-5-5_<날짜>.md           # 시험용 5번, 실행 결과도 남긴다
+python -m eval.run_weight_eval --load haiku.json --out ...                      # 모델을 부르지 않고 다시 채점만
+```
+
+입력마다 검색 목적 다섯 가지(없음, DAILY, GIFT, TRAVEL, SPECIAL)를 끼워 묻는다. 형식을 지켰는지, 프롬프트의
+판단 기준(목적별로 올리고 내릴 항목, 후기를 찾는 조건)을 지켰는지, 같은 입력을 반복했을 때 비중과 상위 5개가
+흔들리는지, 시간과 비용을 잰다(`eval/weight_metrics.py`). 측정 규칙은 연습용(dev)을 보고만 고치고,
+리포트 수치는 시험용(test)으로 낸다.
