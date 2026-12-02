@@ -204,6 +204,21 @@ class ResultAssemblerTest {
     }
 
     @Test
+    void 조건_수정_결과에_안내가_실려_있으면_상단_안내로_옮긴다() throws IOException {
+        String notice = "20,000원 이하 제품은 2개예요. 예산을 조금 넘는 제품도 함께 보여드려요";
+        com.fasterxml.jackson.databind.node.ObjectNode aiResult =
+                (com.fasterxml.jackson.databind.node.ObjectNode) sample("S7_REFINE");
+        aiResult.put("notice", notice);
+        Source source = new Source(JOB_ID, null, "S7_REFINE", RecommendationBasis.SELF, aiResult,
+                MissingNode.getInstance(), "OILY", MissingNode.getInstance());
+
+        RecommendationResultV2Response result = ResultAssembler.assemble(source, Map.of(), null);
+
+        assertThat(result.getSummary().getNotice()).isEqualTo(notice);
+        assertThat(result.getSummary().getNoticeDetail()).isNull();
+    }
+
+    @Test
     void 홈_환경_추천도_같은_모양으로_조립한다() throws IOException {
         RecommendationResultV2Response result = assemble("HOME_ENV", RecommendationBasis.SELF, Map.of());
 
