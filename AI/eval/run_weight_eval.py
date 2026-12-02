@@ -153,6 +153,8 @@ def main() -> None:
     ap.add_argument("--load", help="저장해 둔 실행 결과를 읽어 다시 채점한다. LLM 을 부르지 않는다")
     ap.add_argument("--out", help="리포트를 파일로 저장")
     args = ap.parse_args()
+    if args.limit is not None and args.limit < 1:
+        ap.error("--limit 은 1 이상이어야 한다")
 
     지금_코드 = _코드_버전()
     적힌 = json.loads(Path(args.load).read_text(encoding="utf-8")) if args.load else None

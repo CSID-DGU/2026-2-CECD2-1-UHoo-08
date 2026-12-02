@@ -122,6 +122,14 @@ def test_연습용이나_입력_하나만_골라_물을_수_있다(묶음, monke
         _실행(monkeypatch, ["--only", "weight-g-9999"], _답하기)
 
 
+@pytest.mark.parametrize("값", ["0", "-1"])
+def test_입력_수_제한이_1보다_작으면_모델을_부르기_전에_끝낸다(묶음, monkeypatch, capsys, 값):
+    with pytest.raises(SystemExit) as 끝:
+        _실행(monkeypatch, ["--limit", 값])
+    assert 끝.value.code == 2
+    assert "--limit 은 1 이상이어야 한다" in capsys.readouterr().err
+
+
 def test_저장한_결과로_다시_채점할_때는_모델을_부르지_않는다(묶음, tmp_path, monkeypatch, capsys):
     저장 = tmp_path / "haiku.json"
     _실행(monkeypatch, ["--model", "claude-haiku-5-5", "--dump", str(저장)], _답하기)
