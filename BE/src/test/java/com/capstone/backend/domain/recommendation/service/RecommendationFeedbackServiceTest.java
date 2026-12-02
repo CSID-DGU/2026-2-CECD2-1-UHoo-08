@@ -67,7 +67,7 @@ class RecommendationFeedbackServiceTest {
     @Test
     void 별로예요는_이유와_함께_저장하고_AI에_가중치_반영을_알린다() {
         givenCompletedJob();
-        given(feedbackRepository.upsert(jobId, userId, productId, "DOWN", "{TOO_EXPENSIVE,BAD_REVIEWS}"))
+        given(feedbackRepository.upsert(jobId, userId, productId, "DOWN", "{TOO_EXPENSIVE,BAD_REVIEWS}", null))
                 .willReturn(301L);
 
         FeedbackResponse response = service.submit(userId, jobId, request(productId, FeedbackVote.DOWN,
@@ -82,12 +82,30 @@ class RecommendationFeedbackServiceTest {
     @Test
     void 좋아요는_이유를_버리고_좋아요_문구를_돌려준다() {
         givenCompletedJob();
-        given(feedbackRepository.upsert(jobId, userId, productId, "UP", "{}")).willReturn(302L);
+        given(feedbackRepository.upsert(jobId, userId, productId, "UP", "{}", null)).willReturn(302L);
 
         FeedbackResponse response = service.submit(userId, jobId,
                 request(productId, FeedbackVote.UP, List.of(FeedbackReason.TOO_EXPENSIVE)));
 
         assertThat(response.getMessage()).isEqualTo("좋아하신 점을 다음 추천에도 반영할게요");
+    }
+
+    @Test
+    void 별로예요에_직접_쓴_글을_앞뒤_공백을_빼고_저장한다() {
+        givenCompletedJob();
+        given(feedbackRepository.upsert(jobId, userId, productId, "DOWN", "{}", "향이 너무 강해요")).willReturn(303L);
+
+        FeedbackResponse response = service.submit(userId, jobId, FeedbackRequest.builder().productId(productId)
+                .vote(FeedbackVote.DOWN).comment("  향이 너무 강해요\n").build());
+
+        assertThat(response.getFeedbackId()).isEqualTo("303");
+    }
+
+    @Test
+    void 좋아요이거나_빈_글이면_글을_저장하지_않는다() {
+        assertThat(RecommendationFeedbackService.commentOf(FeedbackVote.UP, "좋아요")).isNull();
+        assertThat(RecommendationFeedbackService.commentOf(FeedbackVote.DOWN, null)).isNull();
+        assertThat(RecommendationFeedbackService.commentOf(FeedbackVote.DOWN, " \n ")).isNull();
     }
 
     @Test

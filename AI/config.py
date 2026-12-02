@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     LLM_AD_BASE_URL: str = ""
     LLM_AD_API_KEY: str = ""
 
+    LLM_FEEDBACK_MODEL: str = ""
+    LLM_FEEDBACK_BASE_URL: str = ""
+    LLM_FEEDBACK_API_KEY: str = ""
+
     # Claude (Anthropic). 역할의 모델 이름이 claude- 로 시작하면 OpenAI 호환 주소가
     # 아니라 Anthropic SDK 로 부르고, 역할에 키를 따로 주지 않았으면 이 키를 쓴다.
     # Claude 를 쓰는 역할이 없으면 비워 둬도 된다.

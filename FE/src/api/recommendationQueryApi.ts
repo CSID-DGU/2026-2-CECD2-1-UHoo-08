@@ -163,7 +163,7 @@ export interface AlternativeItem {
   name: string;
   brand: string;
   price: number | null;
-  /** 0~1. AI 가 점수에 유사도를 넣었을 때만 */
+  /** 0~100. AI 가 점수에 유사도를 넣었을 때만 */
   similarity: number | null;
   /** AI 값이 없으면 상품 이미지. 둘 다 없으면 null */
   imageUrl?: string | null;
@@ -251,7 +251,13 @@ export const getRefinementHistory = (jobId: string) =>
 
 export const submitFeedback = (
   jobId: string,
-  body: { productId: string; vote: "UP" | "DOWN"; reasonTags?: FeedbackReason[] },
+  body: {
+    productId: string;
+    vote: "UP" | "DOWN";
+    reasonTags?: FeedbackReason[];
+    /** 별로예요일 때 직접 쓴 이유. 300자까지 */
+    comment?: string;
+  },
 ) =>
   api.post<ApiResponse<{ feedbackId: string; message: string; changeId: string | null }>>(
     `/recommendations/${jobId}/feedback`,

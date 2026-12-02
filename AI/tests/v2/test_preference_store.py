@@ -56,18 +56,18 @@ async def test_반영_전_피드백은_그_사용자의_것만_읽는다(DB):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("이유, 배열", [
-    (["TOO_EXPENSIVE", "BAD_REVIEWS"], "{TOO_EXPENSIVE,BAD_REVIEWS}"),
-    ([], "{}"),
+@pytest.mark.parametrize("이유, 배열, 글", [
+    (["TOO_EXPENSIVE", "BAD_REVIEWS"], "{TOO_EXPENSIVE,BAD_REVIEWS}", None),
+    ([], "{}", "향이 강해요, 별로(진짜)"),
 ])
-async def test_반영_시각은_읽었을_때와_같은_내용일_때만_채운다(DB, 이유, 배열):
+async def test_반영_시각은_읽었을_때와_같은_내용일_때만_채운다(DB, 이유, 배열, 글):
     기록 = DB([])
     await preference_store.mark_feedback_applied(
-        {"id": 1, "vote": "DOWN", "reason_tags": 이유}, 지금,
+        {"id": 1, "vote": "DOWN", "reason_tags": 이유, "comment": 글}, 지금,
     )
     assert 기록["update"] == [({"applied_at": 지금.isoformat()},)]
-    assert 기록["eq"] == [("id", 1), ("vote", "DOWN"), ("reason_tags", 배열)]
-    assert ("applied_at", "null") in 기록["is_"]
+    assert 기록["eq"] == [("id", 1), ("vote", "DOWN"), ("reason_tags", 배열)] + ([("comment", 글)] if 글 else [])
+    assert 기록["is_"] == [("applied_at", "null")] + ([] if 글 else [("comment", "null")])
 
 
 @pytest.mark.asyncio

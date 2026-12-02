@@ -13,10 +13,10 @@ import asyncio
 import logging
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import Any, NamedTuple
+from typing import Any, Iterable, NamedTuple
 
 from rules.score_weights import DEFAULT_WEIGHTS
-from services import preference_store
+from services import feedback_reader, preference_store
 
 logger = logging.getLogger(__name__)
 
@@ -60,10 +60,15 @@ _패턴: dict[str, _신호] = {
 _사용자_잠금: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
-def _이유_변경(이유들: list[str]) -> tuple[dict[str, float], str]:
-    신호들 = [신호 for 키, 신호 in _이유.items() if 키 in 이유들]
+def _이유_변경(이유들: list[str], 글의_이유들: Iterable[str] = ()) -> tuple[dict[str, float], str]:
+    """고른 이유와 직접 쓴 글에서 읽은 이유를 합친다. 둘 다에 있는 이유는 한 번만 센다."""
+    신호들 = [신호 for 키, 신호 in _이유.items() if 키 in 이유들 or 키 in 글의_이유들]
     변화량 = {항목: 값 for 신호 in 신호들 for 항목, 값 in 신호.변화량.items()}
-    표현 = ", ".join(신호.표현 for 신호 in 신호들)
+    표현들 = [신호.표현 for 키, 신호 in _이유.items() if 키 in 이유들]
+    if any(키 not in 이유들 for 키 in 글의_이유들):
+        # 고르지 않은 이유의 이름을 쓰면 누르지 않은 것을 눌렀다고 보인다.
+        표현들.append("'직접 쓴 이유'")
+    표현 = ", ".join(표현들)
     대상 = ", ".join(신호.대상 for 신호 in 신호들)
     return 변화량, f"{표현} 피드백으로 {대상} 비중 ↑"
 
@@ -102,9 +107,10 @@ async def _피드백_한_건(user_id: str, 피드백: dict[str, Any], now: datet
 
     이유들 = [이유 for 이유 in 피드백.get("reason_tags") or [] if 이유 in _이유]
     좋아요 = 피드백["vote"] == "UP"
+    글의_이유들 = [] if 좋아요 else await feedback_reader.read_reasons(피드백.get("comment"), _이유)
     변경: tuple[dict[str, float], str] | None = None
-    if 이유들 and not 좋아요:
-        변경 = _이유_변경(이유들)
+    if (이유들 or 글의_이유들) and not 좋아요:
+        변경 = _이유_변경(이유들, 글의_이유들)
     else:
         결과 = await preference_store.load_job_result(피드백["job_id"])
         강점 = _강점_항목(결과, 피드백["product_id"])

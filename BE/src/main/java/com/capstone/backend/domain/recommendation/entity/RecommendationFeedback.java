@@ -48,6 +48,10 @@ public class RecommendationFeedback {
     @Column(name = "reason_tags", nullable = false, columnDefinition = "_text")
     private String[] reasonTags = new String[0];
 
+    /** 별로예요일 때 사용자가 직접 쓴 이유. 안 썼으면 NULL. AI 가 읽어 이유로 옮긴다 */
+    @Column(name = "comment", length = 300)
+    private String comment;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
