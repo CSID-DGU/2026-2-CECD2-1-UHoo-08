@@ -18,7 +18,7 @@
 
 채점(score)을 거치는 질문 경로의 문제만 쓴다(조건 탐색, 조건 수정, 상품 평가). 문제 하나가
 묶음 한 건이 된다. split 과 번호는 원래 문제의 것을 따른다(scenario-g-0004 → weight-g-0004).
-보정할 항목이 없는 문제는 빠진다.
+채점하지 않았거나 보정할 항목이 없는 문제는 빠진다.
 
     input.weights, conditions, value_seeking   LLM 에 그대로 보내는 입력
                                                (prompts.weight_adjustment_v2 의 사용자 프롬프트)
@@ -96,6 +96,7 @@ def capture_weights() -> Iterator[list[Ask]]:
     async def _llm_배수(가중치: dict[str, float], ctx) -> dict[str, float]:
         spec = ctx.query_spec
         받은.append({
+            "job_id": ctx.job_id,
             "weights": dict(가중치),
             "conditions": list(spec.conditions),
             "value_seeking": spec.value_seeking,
@@ -123,13 +124,14 @@ def capture_weights() -> Iterator[list[Ask]]:
         scoring.score_products = 원래_채점
 
 
-def _이_문제의_입력(받은: list[Ask]) -> Ask | None:
+def _이_문제의_입력(받은: list[Ask], job_id: str) -> Ask | None:
     """물으려던 입력 중 이 문제의 것. 켜진 항목이 없으면 서비스도 LLM 을 부르지 않으므로 뺀다.
 
-    조건 수정은 이전 검색도 함께 돌아 입력이 둘 모인다. 이번 결과를 만든 마지막 채점을 고른다.
+    조건 수정은 이전 검색도 함께 돌아 입력이 둘 모인다. 이번 job 의 마지막 채점을 고른다.
+    이번 검색에 후보가 없어 채점하지 않았으면 이전 검색의 입력을 쓰지 않고 뺀다.
     """
     for 입력 in reversed(받은):
-        if 입력["products"] is not None:
+        if 입력["job_id"] == job_id and 입력["products"] is not None:
             return 입력 if any(값 > 0 for 값 in 입력["weights"].values()) else None
     return None
 
@@ -189,7 +191,7 @@ def same_input_lines(묶음: list[dict]) -> list[str]:
 async def make(기록: list[dict], 한_건: OneRun) -> dict[str, list]:
     """문제마다 묶음 한 건을 만든다. 한 건이 터져도 나머지는 만든다.
 
-    cases 는 만든 묶음, skipped 는 보정할 항목이 없어 빠진 문제 id, errors 는 돌리다 터진 문제다.
+    cases 는 만든 묶음, skipped 는 채점하지 않았거나 보정할 항목이 없어 빠진 문제 id, errors 는 돌리다 터진 문제다.
     """
     묶음: list[dict] = []
     빠진: list[str] = []
@@ -201,10 +203,10 @@ async def make(기록: list[dict], 한_건: OneRun) -> dict[str, list]:
             오류.append({"id": rec["id"], "error": repr(e)})
             print(f"  오류 {rec['id']}: {e!r}", file=sys.stderr)
             continue
-        입력 = _이_문제의_입력(받은)
+        입력 = _이_문제의_입력(받은, 상태["job_id"])
         if 입력 is None:
             빠진.append(rec["id"])
-            print(f"  빠짐 {rec['id']}: 보정할 항목이 없다", file=sys.stderr)
+            print(f"  빠짐 {rec['id']}: 채점하지 않았거나 보정할 항목이 없다", file=sys.stderr)
             continue
         묶음.append(build_case(rec, 입력, 상태))
         print(f"  {rec['id']} → {묶음[-1]['id']} 후보 {len(입력['products'])}개", file=sys.stderr)
@@ -259,7 +261,7 @@ def main() -> None:
         print(f"저장: {경로}", file=sys.stderr)
     print(
         f"문제 {len(기록)}건 중 묶음 {len(만든['cases'])}건, "
-        f"보정할 항목 없음 {len(만든['skipped'])}건, 오류 {len(만든['errors'])}건",
+        f"채점하지 않았거나 보정할 항목 없음 {len(만든['skipped'])}건, 오류 {len(만든['errors'])}건",
         file=sys.stderr,
     )
     print("\n".join(same_input_lines(만든["cases"])), file=sys.stderr)

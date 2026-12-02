@@ -31,13 +31,13 @@ def _후보(pid, 예산=80.0, 피부=50.0):
             "scores": {"budget_fit": 예산, "personalization": 피부}}
 
 
-def _입력(*후보들, 가중치=None, 조건=("촉촉",), 가성비=False, 목적=None, 기준="SELF"):
-    return {"weights": dict(가중치 or _가중치), "conditions": list(조건), "value_seeking": 가성비,
+def _입력(*후보들, 가중치=None, 조건=("촉촉",), 가성비=False, 목적=None, 기준="SELF", job="j1"):
+    return {"job_id": job, "weights": dict(가중치 or _가중치), "conditions": list(조건), "value_seeking": 가성비,
             "search_purpose": 목적, "target": 기준, "products": list(후보들) or [_후보("p1")]}
 
 
 def _상태():
-    return {"result": {"query": {"raw": "촉촉한 토너", "conditions": ["촉촉"]}, "items": []}}
+    return {"job_id": "j1", "result": {"query": {"raw": "촉촉한 토너", "conditions": ["촉촉"]}, "items": []}}
 
 
 def _맥락(**스펙):
@@ -87,6 +87,7 @@ async def test_보정을_묻지_않고_입력과_채점한_후보를_받아_적�
     # 보정하지 않은 가중치로 채점했다. 예산 0.25, 피부 0.25 가 반씩 섞인다
     assert [r["total"] for r in 보정] == [50, 30]
     입력 = 받은[0]
+    assert 입력["job_id"] == "j1"
     assert 입력["weights"]["budget_fit"] == 0.25 and 입력["weights"]["value_signal"] == 0.0
     assert (입력["conditions"], 입력["value_seeking"], 입력["search_purpose"], 입력["target"]) == \
         (["촉촉"], True, "GIFT", "SELF")
@@ -140,7 +141,7 @@ async def test_문제마다_한_건씩_만들고_보정할_항목이_없거나_�
 
 @pytest.mark.asyncio
 async def test_조건_수정은_이전_검색이_아니라_이번_채점의_입력을_쓴다():
-    이전 = _입력(_후보("p1"), 조건=("쿠션",))
+    이전 = _입력(_후보("p1"), 조건=("쿠션",), job="j1-parent")
     이번 = _입력(_후보("p2"), 조건=("쿠션", "더 저렴하게"))
     # 채점 결과가 붙지 않은 입력은 채점이 끝나지 않은 것이라 고르지 않는다
     끝나지_않음 = {**_입력(조건=("다른",)), "products": None}
@@ -152,6 +153,15 @@ async def test_조건_수정은_이전_검색이_아니라_이번_채점의_입�
     건 = (await 도구.make([rec], 한_건))["cases"][0]
     assert 건["input"]["conditions"] == ["쿠션", "더 저렴하게"]
     assert [후보["product_id"] for 후보 in 건["expected"]["products"]] == ["p2"]
+
+
+@pytest.mark.asyncio
+async def test_이번_검색이_채점하지_않았으면_이전_검색의_입력을_쓰지_않는다():
+    async def 한_건(rec):
+        return [_입력(_후보("p1"), 조건=("쿠션",), job="j1-parent")], _상태()
+
+    만든 = await 도구.make([_문제("scenario-g-0081", "S7_REFINE")], 한_건)
+    assert 만든["cases"] == [] and 만든["skipped"] == ["scenario-g-0081"]
 
 
 def _묶음_건(번호, split, 조건=("촉촉",), 가중치=None, 후보="p1"):
