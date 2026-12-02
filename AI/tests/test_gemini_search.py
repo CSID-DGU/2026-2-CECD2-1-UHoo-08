@@ -117,3 +117,38 @@ def test_가격을_아는_매장의_최저가_표시는_그대로다():
         {"platform": "올리브영", "final_price": 13000}, {"platform": "쿠팡", "price": 12000},
     ])
     assert [m["isLowest"] for m in 매장들] == [False, True]
+
+
+_마스카라 = (
+    '{"products": [{"name": "킬래쉬 마스카라", "brand": "CLIO", "original_price": 18000,'
+    ' "feature_json": {"product_type": "마스카라", "finish": "매트"}},'
+    ' {"name": "새 마스카라", "brand": "ETUDE", "original_price": 12000,'
+    ' "feature_json": {"product_type": "마스카라", "finish": "촉촉"}}]}'
+)
+
+
+def test_종류별로_찾은_상품은_저장하지_않고_중복을_뺀다(monkeypatch):
+    client = _모델(_답("마스카라 글", 출처=1), _답(_마스카라))
+    monkeypatch.setattr(product_crawler, "genai", NS(Client=lambda **_: client))
+    있는 = {"brand": "CLIO", "name": "클리오 킬래쉬 마스카라 7g", "feature_json": {"product_type": "마스카라"}}
+    with patch.object(product_crawler, "get_supabase") as sb:
+        결과 = product_crawler.find_by_type("eye", "마스카라", 5, [있는])
+    sb.assert_not_called()
+    assert [(p["name"], p["feature_json"]) for p in 결과["products"]] == [
+        ("새 마스카라", {"product_type": "마스카라"}),
+    ]
+    assert "이미 있음" in 결과["dropped"][0]["reason"]
+    assert "킬래쉬 마스카라" in _보낸(client, 0)["contents"]
+    assert "마스카라 글" in _보낸(client, 1)["contents"]
+
+
+def test_그_카테고리에_없는_종류는_찾지_않는다():
+    with pytest.raises(ValueError):
+        product_crawler.find_by_type("eye", "틴트", 5, [])
+
+
+def test_특징_스키마에서_허용값과_키를_읽는다():
+    for 카테고리 in product_crawler.CATEGORY_TYPES:
+        허용값, 키들 = product_crawler._feature_rules(카테고리)
+        assert "product_type" in 키들 and "product_type" not in 허용값
+    assert product_crawler._feature_rules("eye")[0]["finish"] == ("매트", "쉬머", "글리터")

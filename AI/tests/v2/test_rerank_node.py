@@ -38,3 +38,22 @@ async def test_이번_상위_10개만_비교한다():
 async def test_이전_결과가_없으면_모두_NEW다():
     나옴 = await 노드.rerank({"scored": _이번("a")})
     assert 나옴["rank_changes"] == {"a": {"change": "NEW", "rank_delta": None}}
+
+
+@pytest.mark.asyncio
+async def test_예산_밖으로_채운_후보는_예산을_지킨_후보_뒤로_보낸다():
+    나옴 = await 노드.rerank({
+        "parent_result": _이전("a"),
+        "scored": _이번("밖1", "a", "밖2", "b"),
+        "candidates": [{"product_id": "밖1", "over_budget": True}, {"product_id": "a"},
+                       {"product_id": "밖2", "over_budget": True}, {"product_id": "b"}],
+    })
+    assert [점수["product_id"] for 점수 in 나옴["scored"]] == ["a", "b", "밖1", "밖2"]
+    assert 나옴["rank_changes"]["a"] == {"change": "SAME", "rank_delta": 0}
+
+
+@pytest.mark.asyncio
+async def test_예산_밖_후보가_없으면_순서를_바꾸지_않는다():
+    나옴 = await 노드.rerank({"parent_result": _이전(), "scored": _이번("x", "y"),
+                              "candidates": [{"product_id": "x"}, {"product_id": "y"}]})
+    assert [점수["product_id"] for 점수 in 나옴["scored"]] == ["x", "y"]

@@ -76,7 +76,9 @@ async def test_조건_수정_경로가_이전_후보를_다시_줄_세워_순위
         "refine", "retrieve", "inventory", "prefilter", "score", "rerank", "compose", "guard",
     ]
     RecommendationResult.model_validate(결과)
-    assert set(결과) == set(json.loads(_S7_예시.read_text()))
+    # 예산 밖 상품을 함께 실어 안내가 붙는다. 그 밖의 칸은 BE 예시와 같다
+    assert set(결과) == set(json.loads(_S7_예시.read_text())) | {"notice"}
+    assert 결과["notice"] == "24,000원 이하 제품은 2개예요. 예산을 조금 넘는 제품도 함께 보여드려요"
 
     # 3만원 → 2.4만원. 이전 후보를 다시 줄 세운다. 예산을 지킨 후보가 둘뿐이라
     # 예산 밖 상품을 채우려고 한 번 넓게 찾는다
@@ -89,5 +91,6 @@ async def test_조건_수정_경로가_이전_후보를_다시_줄_세워_순위
     카드 = {i["productId"]: i for i in 결과["items"]}
     # 예산 안 p5, p6 에 예산 밖 쿠션을 채웠다. 파운데이션 p3 과 보유 제품 o1 은 없다
     assert set(카드) == {"p5", "p6", "p2", "p1", "p4"}
+    assert {i["productId"] for i in 결과["items"][:2]} == {"p5", "p6"}
     assert 카드["p5"]["change"] == "NEW" and 카드["p5"]["rankDelta"] is None
     assert 카드["p6"]["change"] == "UP" and 카드["p6"]["rankDelta"] > 0
