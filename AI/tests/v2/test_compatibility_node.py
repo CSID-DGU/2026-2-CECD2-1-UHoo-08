@@ -37,7 +37,8 @@ def test_보유_제품_쌍마다_판정하고_센_쌍부터_적는다():
     # 견준 제품 6개(성분 모름 1개 제외) → 15쌍 중 2쌍이 걸림
     assert 점검["counts"] == {"ok": 13, "separate": 1, "avoid": 1}
     assert 점검["uncompared_count"] == 1
-    assert "u5" not in 점검["checked_user_product_ids"]
+    # 견주지 못한 제품도 점검한 목록에는 들어간다. 빠지면 BE 가 지난 결과로 본다
+    assert 점검["checked_user_product_ids"] == ["u1", "u2", "u3", "u4", "u5", "u6", "u7"]
 
 
 def test_시간대를_나눌_쌍은_레티놀을_저녁_비타민C를_아침에_둔다():

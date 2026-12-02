@@ -95,8 +95,14 @@ public class UserProductService {
                 .build();
 
         UserProduct saved = saveAndFlush(userProduct);
-        homeCardRefresher.refreshEnv(userId);
+        refreshHomeCards(userId);
         return new UserProductCreateResponse(saved.getId(), product.getId(), product.getName(), List.of());
+    }
+
+    /** 쓰는 중인 제품이 바뀌면 루틴 점검과 환경 카드가 둘 다 달라진다 */
+    private void refreshHomeCards(UUID userId) {
+        homeCardRefresher.refreshRoutine(userId);
+        homeCardRefresher.refreshEnv(userId);
     }
 
     /**
@@ -135,7 +141,7 @@ public class UserProductService {
         UserProduct saved = saveAndFlush(userProduct);
         // 쓰는 중인 제품이 달라질 때만 카드가 바뀐다
         if ((before == UsageType.USING) != (saved.getUsageType() == UsageType.USING)) {
-            homeCardRefresher.refreshEnv(userId);
+            refreshHomeCards(userId);
         }
         return new UserProductUpdateResponse(saved.getId(), UserProductStatus.from(saved.getUsageType()),
                 saved.getRemainingPct());
@@ -150,7 +156,7 @@ public class UserProductService {
         UserProduct userProduct = getMine(userId, userProductId);
         userProductRepository.delete(userProduct);
         if (userProduct.getUsageType() == UsageType.USING) {
-            homeCardRefresher.refreshEnv(userId);
+            refreshHomeCards(userId);
         }
         return new UserProductDeleteResponse(userProduct.getId());
     }
