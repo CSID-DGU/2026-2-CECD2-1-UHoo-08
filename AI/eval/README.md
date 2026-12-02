@@ -26,6 +26,7 @@ eval/golden/
   router/         질의 → 시나리오·QuerySpec
   scenario/       페르소나 + 질의 → 추천 결과
   compose/        추천 결과 카드 → 추천 이유 문장
+  weight/         점수 가중치와 조건 → 가중치 보정 배수
   recognize/      제품 사진 → 인식 필드
   compatibility/  성분 쌍 → 충돌 등급
   env/            4주 환경 → 제품 조건
@@ -244,3 +245,23 @@ python -m eval.compose_sheet tally <폴더>/answers_*.csv              # 평가�
 평가자는 답 양식을 `answers_<이름>.csv` 로 복사해 채운다. 빈 답 양식은 채운 답과 같은 폴더에 있어도
 모을 때 뺀다. 어느 글자가 어느 모델인지는 추천마다 섞고,
 그 순서는 묶음 id 와 씨앗 값으로 정해진다. 글자와 모델을 잇는 표는 파일로 두지 않는다.
+
+## Weight 평가 묶음
+
+점수 가중치 보정 모델을 견줄 때 쓰는 파일이다(`eval/golden/weight/`). 만든 방법과 건수는
+`eval/prompts/weight_adjust_v<n>.md` 에 남긴다.
+
+| 파일 | 내용 |
+| --- | --- |
+| `adjust_v1.jsonl` | 시나리오 문제를 실제 추천 경로로 돌려 받아 적은 보정 LLM 입력과, 그때 채점한 후보 목록 |
+| `inputs_v1.jsonl` | 모델에 묻는 입력. 실제 경로의 입력에 Claude 가 쓴 변형을 더했다. `input.base` 가 후보 목록을 가리킨다 |
+
+```bash
+python -m eval.make_weight_cases                                   # 실제 경로 묶음을 만들어 저장한다
+python -m eval.make_weight_cases --only scenario-g-0004 --out -    # 한 건만 화면에 낸다
+python -m eval.make_weight_cases --check                           # 만든 묶음에서 모델 입력이 같은 건을 찾는다
+```
+
+실제 키와 DB 를 쓰고, 합성 사용자가 적재돼 있어야 한다(`python -m eval.load_synthetic`).
+보정 LLM 은 부르지 않는다. 합성 사용자로 돌리면 모델 입력이 몇 가지로 몰려서, 모델에 묻는 입력은
+`inputs_v1.jsonl` 에 따로 둔다. 검색 목적은 두 파일에 없고 평가 도구가 바꿔 끼운다.
