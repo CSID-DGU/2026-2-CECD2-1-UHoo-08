@@ -1,0 +1,119 @@
+"""검색 출처가 있는 답만 쓰는지 본다. 모델과 DB 는 부르지 않는다."""
+from types import SimpleNamespace as NS
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from services import gemini_search, product_crawler, review_collector
+
+
+def _답(text, 출처=0):
+    return NS(text=text, candidates=[NS(grounding_metadata=NS(grounding_chunks=[1] * 출처))])
+
+
+def _모델(*답들):
+    client = MagicMock()
+    client.models.generate_content.side_effect = list(답들)
+    return client
+
+
+def _보낸(client, 순번):
+    return client.models.generate_content.call_args_list[순번].kwargs
+
+
+def test_검색_출처가_없으면_다시_묻는다():
+    client = _모델(_답("기억"), _답("찾음", 출처=1))
+    assert gemini_search.search_text(client, "질문") == "찾음"
+
+
+@pytest.mark.parametrize("답", [
+    _답("기억"),
+    _답("", 출처=1),
+    _답(None, 출처=1),
+    NS(text="기억", candidates=[]),
+    NS(text="기억", candidates=[NS(grounding_metadata=None)]),
+])
+def test_끝내_출처가_있는_답이_없으면_실패한다(답):
+    client = _모델(답, 답, 답)
+    with pytest.raises(gemini_search.NoSearchSource):
+        gemini_search.search_text(client, "질문")
+
+
+def test_검색에만_검색_도구를_붙인다():
+    client = _모델(_답("찾음", 출처=1), _답("{}"))
+    gemini_search.organize(client, "형식", gemini_search.search_text(client, "질문"), "규칙")
+    assert _보낸(client, 0)["config"].tools
+    assert not _보낸(client, 1)["config"].tools
+    assert "찾음" in _보낸(client, 1)["contents"]
+
+
+def test_크롤러는_출처가_없으면_저장하지_않는다():
+    client = _모델(*[_답('{"products": [{"name": "지어낸 제품"}]}')] * 3)
+    with patch.object(product_crawler, "genai") as genai, patch.object(product_crawler, "get_supabase") as sb:
+        genai.Client.return_value = client
+        with pytest.raises(gemini_search.NoSearchSource):
+            product_crawler.crawl_and_seed("lip", 1)
+    sb.assert_not_called()
+
+
+def test_크롤러는_검색한_내용을_정리해_저장한다(monkeypatch):
+    client = _모델(
+        _답("롬앤 틴트 13,000원", 출처=2),
+        _답('{"products": [{"name": "틴트", "brand": "ROMAND", "feature_json": {"a": 1}}]}'),
+    )
+    monkeypatch.setattr(product_crawler, "genai", NS(Client=lambda **_: client))
+    monkeypatch.setattr(product_crawler, "_upsert_product", lambda *_: "p1")
+    저장 = MagicMock()
+    monkeypatch.setattr(product_crawler, "_upsert_product_data", 저장)
+    assert product_crawler.crawl_and_seed("lip", 1)["saved"] == 1
+    저장.assert_called_once()
+    assert "롬앤 틴트 13,000원" in _보낸(client, 1)["contents"]
+
+
+def test_후기_수집은_출처가_없으면_저장하지_않고_오류로_남긴다():
+    client = _모델(*[_답('{"reviews": [{"content": "지어낸 후기"}]}')] * 3)
+    with patch.object(review_collector, "genai") as genai, patch.object(review_collector, "get_supabase") as sb:
+        genai.Client.return_value = client
+        결과 = review_collector._collect_for_product({"brand": "B", "name": "N", "product_id": "p1"}, 8)
+    assert 결과["status"] == "error"
+    sb.assert_not_called()
+
+
+def test_후기_수집은_출처가_있는_후기를_저장한다():
+    client = _모델(_답("촉촉하다는 후기", 출처=1), _답('{"reviews": [{"content": "촉촉해요", "rating": null}]}'))
+    with patch.object(review_collector, "genai") as genai, patch.object(review_collector, "get_supabase") as sb:
+        genai.Client.return_value = client
+        결과 = review_collector._collect_for_product({"brand": "B", "name": "N", "product_id": "p1"}, 8)
+    assert 결과["saved"] == 1
+    sb.return_value.table.assert_called_once_with("reviews")
+
+
+def test_검색과_정리_호출에_기다리는_시간을_정한다():
+    client = _모델(_답("찾음", 출처=1), _답("{}"))
+    gemini_search.organize(client, "형식", gemini_search.search_text(client, "질문"), "규칙")
+    for 순번 in (0, 1):
+        assert _보낸(client, 순번)["config"].http_options.timeout == gemini_search._기다림_ms
+
+
+def test_시간을_넘긴_후기_수집은_오류로_남는다():
+    client = _모델(TimeoutError("시간 초과"))
+    with patch.object(review_collector, "genai") as genai, patch.object(review_collector, "get_supabase"):
+        genai.Client.return_value = client
+        결과 = review_collector._collect_for_product({"brand": "B", "name": "N", "product_id": "p1"}, 8)
+    assert 결과["status"] == "error"
+
+
+def test_가격을_모르는_매장은_최저가에서_뺀다():
+    매장들 = product_crawler._build_stores([
+        {"platform": "올리브영", "price": 13000, "final_price": 13000},
+        {"platform": "쿠팡", "price": None, "final_price": None},
+    ])
+    assert [(m["storeName"], m["isLowest"]) for m in 매장들] == [("올리브영", True)]
+    assert product_crawler._build_stores([{"platform": "쿠팡", "price": None}]) == []
+
+
+def test_가격을_아는_매장의_최저가_표시는_그대로다():
+    매장들 = product_crawler._build_stores([
+        {"platform": "올리브영", "final_price": 13000}, {"platform": "쿠팡", "price": 12000},
+    ])
+    assert [m["isLowest"] for m in 매장들] == [False, True]
