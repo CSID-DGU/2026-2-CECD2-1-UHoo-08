@@ -236,6 +236,10 @@ class RecommendationResult(CamelModel):
 
     clarify: Clarify | None = None
 
+    # 목록 위에 보여 줄 한 줄 안내. 조건 수정에서 예산을 지킨 상품이 모자라 예산 밖 상품을
+    # 함께 실었을 때만 채운다. 없으면 싣지 않는다.
+    notice: str | None = None
+
     # 홈 카드에서만 채운다. None 은 아직 분석 전이고, 빈 목록은 분석했지만 해당
     # 항목이 없다는 뜻이다. 둘을 합치면 분석 전 카드가 문제없는 카드로 보인다.
     conditions: list[EnvCondition] | None = None  # HOME_ENV

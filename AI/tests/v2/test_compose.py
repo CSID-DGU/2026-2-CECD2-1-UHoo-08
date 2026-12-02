@@ -654,3 +654,20 @@ async def test_조건_수정은_카드에_순위_변화를_싣고_BE_예시와_�
     assert (결과["items"][1]["change"], 결과["items"][1]["rankDelta"]) == (None, None)
     assert 결과["query"]["raw"] == "더 저렴한 제품으로"
     assert 결과["query"]["budgetMax"] == 20000
+
+
+def test_예산_밖_상품이_실리면_안내_문구를_낸다():
+    후보들 = [{"product_id": "a"}, {"product_id": "b", "over_budget": True},
+              {"product_id": "c", "over_budget": True}]
+    assert 노드.budget_notice(19000, ["a", "b"], 후보들) == (
+        "19,000원 이하 제품은 1개예요. 예산을 조금 넘는 제품도 함께 보여드려요"
+    )
+    assert 노드.budget_notice(19000, ["b", "c"], 후보들) == (
+        "19,000원 이하 제품이 없어, 예산을 넘는 제품 중 저렴한 것을 보여드려요"
+    )
+
+
+def test_예산_밖_상품이_카드에_없으면_안내하지_않는다():
+    후보들 = [{"product_id": "a"}, {"product_id": "b", "over_budget": True}]
+    assert 노드.budget_notice(19000, ["a"], 후보들) is None
+    assert 노드.budget_notice(None, ["b"], 후보들) is None

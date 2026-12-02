@@ -121,4 +121,25 @@ class SummaryBuilderTest {
             Locale.setDefault(original);
         }
     }
+
+    @Test
+    void AI_결과에_안내가_있으면_기준_설명_대신_그_안내를_쓴다() throws Exception {
+        String notice = "19,000원 이하 제품이 없어, 예산을 넘는 제품 중 저렴한 것을 보여드려요";
+
+        Summary summary = SummaryBuilder.build(json("{\"valueSeeking\":true}"), 3, RecommendationBasis.SELF,
+                null, MissingNode.getInstance(), notice);
+
+        assertThat(summary.getNotice()).isEqualTo(notice);
+        assertThat(summary.getNoticeDetail()).isNull();
+        assertThat(summary.isValueSeeking()).isTrue();
+    }
+
+    @Test
+    void AI_결과의_안내가_비어_있으면_기준_설명을_쓴다() throws Exception {
+        Summary summary = SummaryBuilder.build(json("{\"valueSeeking\":true}"), 3, RecommendationBasis.SELF,
+                null, MissingNode.getInstance(), " ");
+
+        assertThat(summary.getNotice()).isEqualTo(SummaryBuilder.VALUE_NOTICE);
+        assertThat(summary.getNoticeDetail()).isEqualTo(SummaryBuilder.VALUE_NOTICE_DETAIL);
+    }
 }
