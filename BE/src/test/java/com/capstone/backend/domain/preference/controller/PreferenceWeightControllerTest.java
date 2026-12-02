@@ -60,7 +60,7 @@ class PreferenceWeightControllerTest {
     void 되돌리면_200과_변경_ID_되돌림_여부를_돌려준다() throws Exception {
         UUID changeId = UUID.randomUUID();
         given(preferenceWeightChangeService.revert(userId, changeId))
-                .willReturn(new PreferenceChangeRevertResponse(changeId, true));
+                .willReturn(new PreferenceChangeRevertResponse(changeId, true, 1));
 
         mockMvc.perform(post(REVERT_PATH, changeId))
                 .andExpect(status().isOk())

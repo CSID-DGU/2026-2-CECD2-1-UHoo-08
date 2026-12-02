@@ -16,6 +16,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -48,11 +49,16 @@ class PreferenceWeightChangeServiceTest {
     }
 
     /** 행은 AI 만 만들어 엔티티에 생성자가 없다. 저장된 행을 읽어 온 것처럼 값을 채운다 */
-    private void givenChange(int reverted) {
+    private PreferenceWeightChange change(UUID id, String text) {
         PreferenceWeightChange change = BeanUtils.instantiateClass(PreferenceWeightChange.class);
-        ReflectionTestUtils.setField(change, "id", changeId);
+        ReflectionTestUtils.setField(change, "id", id);
         ReflectionTestUtils.setField(change, "userId", userId);
-        given(changeRepository.findByIdAndUserId(changeId, userId)).willReturn(Optional.of(change));
+        ReflectionTestUtils.setField(change, "text", text);
+        return change;
+    }
+
+    private void givenChange(int reverted) {
+        given(changeRepository.findByIdAndUserId(changeId, userId)).willReturn(Optional.of(change(changeId, "가격")));
         given(changeRepository.markReverted(changeId, NOW)).willReturn(reverted);
     }
 
@@ -88,5 +94,48 @@ class PreferenceWeightChangeServiceTest {
                 .extracting("errorCode").isEqualTo(ErrorCode.NOT_FOUND);
         verify(changeRepository, never()).markReverted(any(), any());
         verifyNoInteractions(recommendationJobService);
+    }
+
+    @Test
+    void 같은_문장으로_이어진_변경을_함께_되돌린다() {
+        UUID second = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        UUID older = UUID.randomUUID();
+        givenChange(1);
+        // 최근 것부터. 다른 문장 너머의 같은 문장은 다른 안내에 묶인 것이라 남긴다
+        given(changeRepository.findByUserIdAndRevertedAtIsNullOrderByCreatedAtDesc(userId)).willReturn(List.of(
+                change(changeId, "가격"), change(second, "가격"), change(third, "가격"),
+                change(other, "후기"), change(older, "가격")));
+        given(changeRepository.markRevertedAll(List.of(second, third), NOW)).willReturn(2);
+
+        PreferenceChangeRevertResponse response = service.revert(userId, changeId, NOW);
+
+        assertThat(response.getRevertedCount()).isEqualTo(3);
+        verify(changeRepository).markRevertedAll(List.of(second, third), NOW);
+        verify(recommendationJobService).requestFeedbackApply(userId);
+    }
+
+    @Test
+    void 이어진_변경이_없으면_그_변경만_되돌린다() {
+        UUID other = UUID.randomUUID();
+        givenChange(1);
+        given(changeRepository.findByUserIdAndRevertedAtIsNullOrderByCreatedAtDesc(userId)).willReturn(List.of(
+                change(changeId, "가격"), change(other, "후기")));
+
+        PreferenceChangeRevertResponse response = service.revert(userId, changeId, NOW);
+
+        assertThat(response.getRevertedCount()).isEqualTo(1);
+        verify(changeRepository, never()).markRevertedAll(any(), any());
+    }
+
+    @Test
+    void 가운데_변경을_되돌려도_앞뒤로_이어진_것을_찾는다() {
+        UUID newer = UUID.randomUUID();
+        UUID older = UUID.randomUUID();
+
+        assertThat(PreferenceWeightChangeService.sameNotice(List.of(
+                change(newer, "가격"), change(changeId, "가격"), change(older, "가격")), changeId))
+                .containsExactly(newer, older);
     }
 }

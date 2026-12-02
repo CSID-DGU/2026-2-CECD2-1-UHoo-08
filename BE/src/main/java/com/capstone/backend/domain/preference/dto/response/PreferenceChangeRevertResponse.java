@@ -11,4 +11,6 @@ import java.util.UUID;
 public class PreferenceChangeRevertResponse {
     private UUID changeId;
     private boolean reverted;
+    /** 함께 되돌린 변경 수. 같은 안내로 이어진 변경을 한 번에 되돌린다 */
+    private int revertedCount;
 }
