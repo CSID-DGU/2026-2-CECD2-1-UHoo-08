@@ -88,16 +88,35 @@ def category_stats(products: list[dict[str, Any]], inventory: list[dict[str, Any
     }
 
 
-async def _llm_배수(가중치: dict[str, float], ctx: ScoreContext) -> dict[str, float]:
-    """LLM 이 준 항목별 배수. 호출이 실패하면 보정하지 않는다(모두 1.0).
+async def ask_multipliers(
+    가중치: dict[str, float],
+    search_purpose: str | None,
+    conditions: list[str],
+    value_seeking: bool,
+) -> Any:
+    """항목별 배수를 LLM 에 묻고, 답을 JSON 으로 읽은 값을 돌려준다.
 
-    보정은 덤이다. LLM 이 멈췄다고 추천 전체를 실패로 만들 이유는 없다.
+    JSON 으로 읽지 못한 답은 None 이다. 호출이 실패하거나 제한 시간을 넘기면 예외가 난다.
+    평가 도구(eval/)도 이 함수로 묻는다. 그래야 프롬프트와 제한 시간이 서비스와 같다.
     """
     from prompts.weight_adjustment_v2 import (
         WEIGHT_ADJUSTMENT_V2_SYSTEM,
         build_weight_adjustment_v2_user_prompt,
     )
     from services.llm import LLMRole, get_llm
+
+    return await get_llm(LLMRole.WEIGHT).chat_json(
+        system=WEIGHT_ADJUSTMENT_V2_SYSTEM,
+        user=build_weight_adjustment_v2_user_prompt(가중치, search_purpose, conditions, value_seeking),
+        timeout=LLM_TIMEOUT_S,
+    )
+
+
+async def _llm_배수(가중치: dict[str, float], ctx: ScoreContext) -> dict[str, float]:
+    """LLM 이 준 항목별 배수. 호출이 실패하면 보정하지 않는다(모두 1.0).
+
+    보정은 덤이다. LLM 이 멈췄다고 추천 전체를 실패로 만들 이유는 없다.
+    """
     from services.weight_validator import validate_multipliers
 
     켜진 = [키 for 키, 값 in 가중치.items() if 값 > 0]
@@ -105,13 +124,8 @@ async def _llm_배수(가중치: dict[str, float], ctx: ScoreContext) -> dict[st
         return {}
     spec = ctx.query_spec
     try:
-        원본 = await get_llm(LLMRole.WEIGHT).chat_json(
-            system=WEIGHT_ADJUSTMENT_V2_SYSTEM,
-            user=build_weight_adjustment_v2_user_prompt(
-                가중치, ctx.user_profile.get("search_purpose"),
-                spec.conditions, spec.value_seeking,
-            ),
-            timeout=LLM_TIMEOUT_S,
+        원본 = await ask_multipliers(
+            가중치, ctx.user_profile.get("search_purpose"), spec.conditions, spec.value_seeking,
         )
     except Exception:
         logger.warning("가중치 보정 LLM 호출 실패. 보정 없이 진행한다.", exc_info=True)
