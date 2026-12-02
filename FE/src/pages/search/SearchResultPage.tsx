@@ -1434,7 +1434,7 @@ function SearchResultContent() {
                         imageUrl: p.imageUrl ?? null,
                         tag:
                           p.similarity != null
-                            ? `유사도 ${Math.round(p.similarity * 100)}%`
+                            ? `유사도 ${Math.round(p.similarity)}%`
                             : p.totalScore != null
                               ? `적합 ${p.totalScore}점`
                               : null,
