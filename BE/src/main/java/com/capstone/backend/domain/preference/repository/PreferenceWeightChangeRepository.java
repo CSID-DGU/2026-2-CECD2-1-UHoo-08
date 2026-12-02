@@ -7,6 +7,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,4 +27,12 @@ public interface PreferenceWeightChangeRepository extends JpaRepository<Preferen
     @Modifying(clearAutomatically = true)
     @Query("UPDATE PreferenceWeightChange c SET c.revertedAt = :now WHERE c.id = :id AND c.revertedAt IS NULL")
     int markReverted(@Param("id") UUID id, @Param("now") OffsetDateTime now);
+
+    /** 아직 되돌리지 않은 변경. 최근 것부터 */
+    List<PreferenceWeightChange> findByUserIdAndRevertedAtIsNullOrderByCreatedAtDesc(UUID userId);
+
+    /** 여러 변경에 되돌린 시각을 한 번에 남긴다. 이미 되돌린 것은 건드리지 않는다 */
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE PreferenceWeightChange c SET c.revertedAt = :now WHERE c.id IN :ids AND c.revertedAt IS NULL")
+    int markRevertedAll(@Param("ids") Collection<UUID> ids, @Param("now") OffsetDateTime now);
 }
