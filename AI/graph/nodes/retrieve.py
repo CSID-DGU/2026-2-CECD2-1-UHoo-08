@@ -2,7 +2,7 @@
 
 READS:  scenario, raw_query, query_spec, user_id, user_profile, env_summary, env_conditions,
         budget_plan, refine_mode, candidates, product_meta
-WRITES: candidates, product_meta, intent_vector
+WRITES: candidates, product_meta, intent_vector, budget_overflow
 
 경로와 상태를 보고 찾는 방법을 고른다.
 
@@ -15,6 +15,11 @@ WRITES: candidates, product_meta, intent_vector
 
 찾은 뒤에는 질의 조건(제품 종류, 예산, 제외 성분)을 어긴 후보를 거른다(rules/retrieve_filter.py).
 거르려면 가격과 특징이 필요해서 상품 정보를 여기서 읽고, 뒤 단계가 다시 읽지 않게 상태에 남긴다.
+
+조건 수정에서 예산 상한을 지키는 후보가 모자라면 예산 밖 상품으로 채운다. "더 저렴하게"를
+거듭하면 상한이 상품 마스터의 가장 싼 가격보다 낮아져 결과가 비기 때문이다. 종류와 제외
+성분은 그대로 지키고, 상한을 넘는 것 중 가장 저렴한 순으로 넣는다. 채운 후보에는
+over_budget 을 달고, 무엇을 얼마나 채웠는지 budget_overflow 에 남긴다. 화면 안내는 Compose 가 쓴다.
 
 intent_vector 는 리뷰 점수가 쓴다. 칸별, 홈에서는 질의 전체를 임베딩한 것 하나를 쓴다.
 
@@ -40,6 +45,11 @@ logger = logging.getLogger(__name__)
 칸_검색_수 = 20
 칸_남길_수 = 15
 홈_검색_수 = 15
+# 조건 수정에서 예산을 지킨 후보가 이보다 적으면 예산 밖 상품으로 이 수까지 채운다.
+# 결과 카드 10장에 보유 제품, 충돌 제품이 빠질 여유를 더한 값이다
+채울_수 = 15
+# 채울 때 찾는 수. 가까운 상품이 예산 안에 없어 채우는 것이라 넓게 찾는다
+채울_검색_수 = 200
 
 _홈_경로 = "HOME_ENV"
 _조건_수정_경로 = "S7_REFINE"
@@ -55,10 +65,12 @@ def _스펙(state: GraphState) -> QuerySpec:
     )
 
 
-async def _찾기(벡터: list[float], category: str | None, 개수: int) -> list[dict]:
+async def _찾기(
+    벡터: list[float], category: str | None, 개수: int, 제외: list[str] | None = None,
+) -> list[dict]:
     from db.vector_search import match_products
 
-    return await asyncio.to_thread(match_products, 벡터, category, 개수)
+    return await asyncio.to_thread(match_products, 벡터, category, 개수, 제외)
 
 
 def _후보(찾은: list[dict], source: str, **더: Any) -> list[dict]:
@@ -98,6 +110,42 @@ def _환경_조건(state: GraphState, spec: QuerySpec) -> list[str]:
     return [조건 for 필요 in 필요들 for 조건 in 필요.get("conditions") or []]
 
 
+async def _예산_밖_채우기(
+    state: GraphState, spec: QuerySpec, 벡터: list[float] | None, 후보들: list[dict], 메타: dict,
+) -> tuple[list[dict], dict, dict | None]:
+    """조건 수정에서 예산을 지킨 후보가 모자라면 예산 밖에서 가장 저렴한 순으로 채운다.
+
+    (후보, 상품 정보, 채운 기록)을 돌려준다. 채우지 않았으면 기록은 None 이다.
+    """
+    상한 = spec.budget.max
+    if (
+        state.get("scenario") != _조건_수정_경로 or 상한 is None or 벡터 is None
+        or len(후보들) >= 채울_수
+    ):
+        return 후보들, 메타, None
+
+    있는 = [후보["product_id"] for 후보 in 후보들]
+    찾은 = await _찾기(벡터, spec.category, 채울_검색_수, 있는)
+    예산_없이 = spec.model_copy(update={"budget": spec.budget.model_copy(update={"max": None})})
+    새로 = [후보 for 후보 in _후보(찾은, "retrieve") if 후보["product_id"] not in set(있는)]
+    더, 메타 = await _거르기(새로, 메타, 예산_없이, 채울_검색_수)
+
+    def 가격(후보: dict) -> int | None:
+        return (메타.get(후보["product_id"]) or {}).get("price")
+
+    # 가격을 모르는 상품은 얼마나 넘는지 알 수 없어 넣지 않는다
+    안 = [후보 for 후보 in 더 if 가격(후보) is not None and 가격(후보) <= 상한]
+    밖 = sorted((후보 for 후보 in 더 if (가격(후보) or 0) > 상한), key=가격)
+    후보들 = [*후보들, *안][:기본_남길_수]
+    채운 = [{**후보, "over_budget": True} for 후보 in 밖[: max(0, 채울_수 - len(후보들))]]
+    if not 채운:
+        return 후보들, 메타, None
+    logger.info("retrieve: 예산 %d원을 지킨 후보가 %d개뿐이라 예산 밖 %d개로 채운다.",
+                상한, len(후보들), len(채운))
+    기록 = {"budget_max": 상한, "within": len(후보들), "filled": len(채운)}
+    return [*후보들, *채운], 메타, 기록
+
+
 async def _기본(state: GraphState, spec: QuerySpec) -> dict:
     _, 벡터 = await search_text.query_vector(
         spec, state.get("raw_query"),
@@ -110,16 +158,24 @@ async def _기본(state: GraphState, spec: QuerySpec) -> dict:
     후보들, 메타 = await _거르기(
         _후보(찾은, "retrieve"), state.get("product_meta") or {}, spec, 기본_남길_수,
     )
-    return {"candidates": 후보들, "product_meta": 메타, "intent_vector": 벡터}
+    후보들, 메타, 채운 = await _예산_밖_채우기(state, spec, 벡터, 후보들, 메타)
+    return {"candidates": 후보들, "product_meta": 메타, "intent_vector": 벡터,
+            "budget_overflow": 채운}
 
 
 async def _재정렬(state: GraphState, spec: QuerySpec) -> dict:
     _, 벡터 = await search_text.query_vector(
         spec, state.get("raw_query"), user_id=state.get("user_id"),
     )
-    이전 = [{**후보, "source": "rerank"} for 후보 in state.get("candidates") or []]
+    # 이전에 예산 밖으로 채운 표시는 지운다. 이번 상한으로 다시 판단한다
+    이전 = [
+        {**{k: v for k, v in 후보.items() if k != "over_budget"}, "source": "rerank"}
+        for 후보 in state.get("candidates") or []
+    ]
     후보들, 메타 = await _거르기(이전, state.get("product_meta") or {}, spec, 기본_남길_수)
-    return {"candidates": 후보들, "product_meta": 메타, "intent_vector": 벡터}
+    후보들, 메타, 채운 = await _예산_밖_채우기(state, spec, 벡터, 후보들, 메타)
+    return {"candidates": 후보들, "product_meta": 메타, "intent_vector": 벡터,
+            "budget_overflow": 채운}
 
 
 async def _칸별(state: GraphState, spec: QuerySpec, 칸들: list[dict]) -> dict:

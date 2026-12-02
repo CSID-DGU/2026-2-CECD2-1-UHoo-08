@@ -118,7 +118,8 @@ async def test_환경을_쓰지_않는_요청이면_환경_조건을_더하지_�
 
 
 @pytest.mark.asyncio
-async def test_조건_수정_재정렬은_새로_찾지_않고_이전_후보를_거른다(대역):
+async def test_조건_수정_재정렬은_새로_찾지_않고_이전_후보를_거른다(대역, monkeypatch):
+    monkeypatch.setattr(노드, "채울_수", 1)
     기록 = 대역(메타={**_메타("p1", price=40000), **_메타("p2")})
     나옴 = await 노드.retrieve({
         "scenario": "S7_REFINE", "refine_mode": "RERANK", "raw_query": "더 저렴한 걸로",
@@ -129,6 +130,86 @@ async def test_조건_수정_재정렬은_새로_찾지_않고_이전_후보를_
     assert 기록["검색"] == []
     assert 나옴["candidates"] == [{"product_id": "p2", "source": "rerank", "similarity": 0.8}]
     assert 나옴["intent_vector"] == ["더 저렴한 걸로"]
+
+
+def _재정렬_요청(상한, *후보_ids):
+    return {
+        "scenario": "S7_REFINE", "refine_mode": "RERANK", "raw_query": "더 저렴한 걸로",
+        "query_spec": {"request_type": "REFINE", "category": "base", "budget": {"max": 상한},
+                       "features": {"product_type": "쿠션"}},
+        "candidates": [{"product_id": pid, "source": "retrieve", "similarity": 0.9}
+                       for pid in 후보_ids],
+    }
+
+
+@pytest.mark.asyncio
+async def test_조건_수정에서_예산을_지킨_후보가_없으면_예산_밖_저렴한_순으로_채운다(대역, monkeypatch):
+    monkeypatch.setattr(노드, "채울_수", 2)
+    쿠션 = {"feature_json": {"product_type": "쿠션"}}
+    기록 = 대역(
+        {("더 저렴한 걸로 쿠션 제품.", "base"): _찾은(("비싼", 0.9), ("중간", 0.8), ("싼", 0.7))},
+        {**_메타("이전", price=25000, **쿠션), **_메타("비싼", price=40000, **쿠션),
+         **_메타("중간", price=30000, **쿠션), **_메타("싼", price=22000, **쿠션)},
+    )
+    나옴 = await 노드.retrieve(_재정렬_요청(19000, "이전"))
+    assert 기록["검색"] == [("더 저렴한 걸로 쿠션 제품.", "base", 노드.채울_검색_수)]
+    assert [(후보["product_id"], 후보.get("over_budget")) for 후보 in 나옴["candidates"]] == [
+        ("싼", True), ("중간", True),
+    ]
+    assert 나옴["budget_overflow"] == {"budget_max": 19000, "within": 0, "filled": 2}
+
+
+@pytest.mark.asyncio
+async def test_예산_밖으로_채울_때도_종류가_다른_상품과_가격을_모르는_상품은_넣지_않는다(대역, monkeypatch):
+    monkeypatch.setattr(노드, "채울_수", 3)
+    대역(
+        {("더 저렴한 걸로 쿠션 제품.", "base"): _찾은(("파데", 0.9), ("모름", 0.8), ("쿠션", 0.7))},
+        {**_메타("파데", price=21000, feature_json={"product_type": "파운데이션"}),
+         **_메타("모름", price=None, feature_json={"product_type": "쿠션"}),
+         **_메타("쿠션", price=25000, feature_json={"product_type": "쿠션"})},
+    )
+    나옴 = await 노드.retrieve(_재정렬_요청(19000))
+    assert [후보["product_id"] for 후보 in 나옴["candidates"]] == ["쿠션"]
+
+
+@pytest.mark.asyncio
+async def test_새로_찾은_예산_안_상품은_채운_것으로_세지_않는다(대역, monkeypatch):
+    monkeypatch.setattr(노드, "채울_수", 2)
+    쿠션 = {"feature_json": {"product_type": "쿠션"}}
+    대역(
+        {("더 저렴한 걸로 쿠션 제품.", "base"): _찾은(("새_안", 0.9), ("밖", 0.8))},
+        {**_메타("이전", price=18000, **쿠션), **_메타("새_안", price=15000, **쿠션),
+         **_메타("밖", price=30000, **쿠션)},
+    )
+    나옴 = await 노드.retrieve(_재정렬_요청(19000, "이전"))
+    assert [(후보["product_id"], 후보.get("over_budget")) for 후보 in 나옴["candidates"]] == [
+        ("이전", None), ("새_안", None),
+    ]
+    assert 나옴["budget_overflow"] is None
+
+
+@pytest.mark.asyncio
+async def test_재정렬은_이전에_단_예산_밖_표시를_지우고_다시_판단한다(대역, monkeypatch):
+    monkeypatch.setattr(노드, "채울_수", 1)
+    대역(메타=_메타("p1", price=20000))
+    요청 = _재정렬_요청(30000)
+    요청["query_spec"]["features"] = {}
+    요청["candidates"] = [{"product_id": "p1", "source": "retrieve", "similarity": 0.9,
+                          "over_budget": True}]
+    나옴 = await 노드.retrieve(요청)
+    assert 나옴["candidates"] == [{"product_id": "p1", "source": "rerank", "similarity": 0.9}]
+    assert 나옴["budget_overflow"] is None
+
+
+@pytest.mark.asyncio
+async def test_조건_탐색은_예산을_지킨_후보가_적어도_채우지_않는다(대역):
+    기록 = 대역({("쿠션", "base"): _찾은(("p1", 0.9))}, _메타("p1", price=40000))
+    나옴 = await 노드.retrieve({
+        "scenario": "S2_SEARCH", "raw_query": "쿠션",
+        "query_spec": {"request_type": "SEARCH", "category": "base", "budget": {"max": 30000}},
+    })
+    assert 나옴["candidates"] == []
+    assert len(기록["검색"]) == 1
 
 
 @pytest.mark.asyncio
