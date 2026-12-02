@@ -73,7 +73,7 @@ def test_답을_서비스처럼_검증한_배수로_기준을_본다():
                                           "budget_fit": 1.2, "popularity": 2.0}))
     assert 판정.multipliers == {"budget_fit": 1.2, "personalization": 0.7, "price_value": 1.0, "review": 1.0}
     assert 판정.checks == {"review": False, "personalization": True}
-    assert 판정.bad_keys == ("price_value", "review")
+    assert 판정.missing_keys == ("price_value",) and 판정.bad_keys == ("review",)
     assert 판정.extra_keys == ("popularity",)
     assert 판정.unruled_changed == ("budget_fit",)
     assert not 측정.well_formed(판정)
@@ -82,7 +82,7 @@ def test_답을_서비스처럼_검증한_배수로_기준을_본다():
 def test_호출이_실패하거나_JSON_객체가_아니면_보정하지_않은_것으로_본다():
     실패 = 측정.judge(_시도(_건("DAILY"), None, 오류="TimeoutError()"))
     assert 실패.status == 측정.FAILED and 실패.checks == {"personalization": False}
-    assert set(실패.multipliers.values()) == {1.0} and 실패.bad_keys == ()
+    assert set(실패.multipliers.values()) == {1.0} and 실패.bad_keys == () and 실패.missing_keys == ()
     양식 = 측정.judge(_시도(_건("DAILY"), [1.2]))
     assert 양식.status == 측정.BAD_FORMAT and not 측정.well_formed(양식)
 
@@ -135,11 +135,12 @@ def test_실행_하나의_측정값():
     ]
     요약 = 측정.summarize_run(시도들)
     assert 요약["형식을 지킨 답 비율"] == 0.75
+    assert 요약["켜진 항목이 빠진 답 비율"] == 0 and 요약["값이 숫자가 아니거나 범위 밖인 답 비율"] == 0
     assert 요약["호출이 실패한 비율"] == 0.25
     assert 요약["판단 기준을 지킨 비율"] == pytest.approx(2 / 3)
     assert 요약["판단 기준을 모두 지킨 건 비율"] == 0.5
-    # 기준이 없는 항목: GIFT 2개, DAILY 3개, 없음 4개씩 두 건. 그중 바뀐 것은 DAILY 의 예산 하나
-    assert 요약["기준이 없는 항목을 바꾼 비율"] == pytest.approx(1 / 13)
+    # 기준이 없는 항목: GIFT 2개, DAILY 3개, 없음 4개. 그중 바뀐 것은 DAILY 의 예산 하나다. 실패한 호출은 세지 않는다
+    assert 요약["기준이 없는 항목을 바꾼 비율"] == pytest.approx(1 / 9)
     assert 요약["바꿀 이유가 없는 건을 그대로 둔 비율"] == 1.0
     # 후보 p1(예산 100, 후기 0), p2(예산 0, 후기 90). GIFT 는 후기를 올려 p2 가 앞선다. DAILY 는 예산을 올려 p1 이 앞선다
     # 보정 전은 50 대 45 로 p1 이 앞이다
@@ -188,3 +189,44 @@ def test_리포트에_측정값과_기준별_결과와_어긴_답을_싣는다()
     # 세 건에서 두 번씩
     assert "| review | 6 | 0 |" in 글
     assert "## 답 예시" in 글 and "- **weight-g-0101/없음**" in 글
+
+
+def test_실패한_호출은_바꿀_이유가_없는_건을_그대로_둔_것으로_세지_않는다():
+    요약 = 측정.summarize_run([
+        _시도(_건(None), None, 오류="TimeoutError()"),
+        _시도(_건(None, id_="weight-g-0102"), [1.0]),
+        _시도(_건(None, id_="weight-g-0103"), {"review": 1.2}),
+    ])
+    assert 요약["바꿀 이유가 없는 건을 그대로 둔 비율"] == 0.0
+    모두_실패 = 측정.summarize_run([_시도(_건(None), None, 오류="TimeoutError()")])
+    assert 모두_실패["바꿀 이유가 없는 건을 그대로 둔 비율"] is None
+    assert 모두_실패["기준이 없는 항목을 바꾼 비율"] is None
+
+
+def test_빠진_항목과_틀린_값을_나눠_센다():
+    run = [
+        _시도(_건("GIFT"), {"review": 1.5, "personalization": 0.7}),
+        _시도(_건("GIFT", id_="weight-g-0102"),
+              {"review": "높게", "personalization": 0.7, "budget_fit": 1, "price_value": 0.25}),
+    ]
+    요약 = 측정.summarize_run(run)
+    # 바꿀 이유가 없는 항목만 빠져도 형식은 어긴 것이고, 판단 기준은 지킨 것이다
+    assert 요약["형식을 지킨 답 비율"] == 0.0
+    assert 요약["켜진 항목이 빠진 답 비율"] == 0.5 and 요약["값이 숫자가 아니거나 범위 밖인 답 비율"] == 0.5
+    assert 요약["판단 기준을 지킨 비율"] == 0.75
+    글 = 측정.to_markdown(runs=[run], 머리말={}, 제목="제목")
+    assert 글.index("weight-g-0102/GIFT** 틀린 값: price_value, review") < \
+        글.index("weight-g-0101/GIFT** 빠진 항목: budget_fit, price_value")
+
+
+def test_후보가_하나인_건은_순위를_보는_항목에서_뺀다():
+    하나 = _건("GIFT", 후보들=[_후보("p1", 100, 0)], id_="weight-g-0102")
+    올림 = {"review": 2.0, "personalization": 0.7, "budget_fit": 1, "price_value": 1}
+    그대로 = {**올림, "review": 1.0}
+    실행1, 실행2 = ([_시도(_건("GIFT"), 답), _시도(하나, 답)] for 답 in (올림, 그대로))
+    # 후보가 둘인 건만 센다. 넣으면 0.5 가 된다
+    assert 측정.summarize_run(실행1)["보정 전과 상위 5개가 달라진 비율"] == 1.0
+    assert 측정.top_agreement([실행1, 실행2]) == 0.0
+    # 배수와 비중은 후보와 관계없이 본다
+    assert 측정.answer_agreement([실행1, 실행2]) == 0.0
+    assert 측정.top_agreement([[_시도(하나, 올림)], [_시도(하나, 그대로)]]) is None

@@ -21,12 +21,17 @@
 
 ↑ 는 배수가 1.0 보다 큰 것, ↓ 는 작은 것이다. 꺼진 항목에 걸린 기준은 세지 않는다(인기 기준의 내 피부 적합).
 기준이 걸리지 않은 항목은 1.0 이어야 한다고 보지 않는다. 프롬프트가 든 예 밖에도 이유가 있을 수 있어서,
-그런 항목을 바꾼 비율은 따로 센다. 목적이 없고 후기를 찾는 조건도 없으면 바꿀 이유가 없는 입력이라,
-그 입력에서 모든 항목을 1.0 으로 둔 비율도 따로 센다.
+그런 항목을 바꾼 비율은 따로 센다. 목적이 없고 후기를 찾는 조건도 없으면 프롬프트에 적힌 이유가 없는
+입력이라, 그 입력에서 모든 항목을 1.0 으로 둔 비율도 따로 센다. 이 두 비율은 배수를 읽은 답만 센다.
+호출이 실패해 모두 1.0 이 된 것을 모델이 그대로 둔 것으로 세지 않기 위해서다.
+
+형식을 못 지킨 답은 셋으로 나눠 센다. 켜진 항목이 빠진 답, 값이 숫자가 아니거나 범위 밖인 답, 켜지지 않은
+항목을 적은 답이다. 서비스는 빠진 항목을 1.0 으로 보므로, 바꿀 이유가 없는 항목만 뺀 답은 결과가 같다.
 
 흔들림은 같은 입력에 여러 번 물은 답으로 본다. 쓰인 배수를 곱한 가중치를 켜진 항목끼리 합이 1 이 되게
 나눈 값(비중)이 실행마다 얼마나 다른지와, 그 가중치로 입력이 가리키는 후보 목록을 다시 줄 세웠을 때
 상위 5개가 실행마다 같은지를 센다. 줄 세우는 방법은 서비스(services.scoring)와 같다.
+순위를 보는 항목은 후보가 둘 이상인 건만 센다. 상품 평가는 후보가 하나라 배수가 달라도 순위가 같다.
 """
 from __future__ import annotations
 
@@ -118,7 +123,8 @@ class Judged:
     case_id: str
     status: str                       # 호출 실패, 양식 어김, 또는 빈 값(배수를 읽었다)
     multipliers: dict[str, float]     # 쓰인 배수. 켜진 항목마다 하나
-    bad_keys: tuple[str, ...]         # 값이 없거나 숫자가 아니거나 범위 밖이라 1.0 이 된 항목
+    missing_keys: tuple[str, ...]     # 켜진 항목인데 답에 없어 1.0 이 된 것
+    bad_keys: tuple[str, ...]         # 값이 숫자가 아니거나 범위 밖이라 1.0 이 된 항목
     extra_keys: tuple[str, ...]       # 켜지지 않은 항목인데 답에 적은 것
     checks: dict[str, bool]           # 판단 기준이 걸린 항목마다 지켰는가
     unruled_changed: tuple[str, ...]  # 기준이 걸리지 않았는데 1.0 에서 벗어난 항목
@@ -145,7 +151,8 @@ def judge(t: Trial) -> Judged:
         case_id=건["id"],
         status=상태,
         multipliers=배수,
-        bad_keys=tuple(키 for 키 in 켜진 if 상태 == "" and not _맞는_배수(답.get(키))),
+        missing_keys=tuple(키 for 키 in 켜진 if 상태 == "" and 키 not in 답),
+        bad_keys=tuple(키 for 키 in 켜진 if 키 in 답 and not _맞는_배수(답[키])),
         extra_keys=tuple(키 for 키 in 답 if 키 not in 켜진),
         checks=지킴,
         unruled_changed=tuple(키 for 키 in 켜진 if 키 not in 방향 and 배수[키] != 1.0),
@@ -154,12 +161,17 @@ def judge(t: Trial) -> Judged:
 
 def well_formed(판정: Judged) -> bool:
     """답 전체가 형식을 지켰는가. JSON 객체이고, 켜진 항목마다 범위 안의 배수가 있고, 다른 항목이 없다."""
-    return 판정.status == "" and not 판정.bad_keys and not 판정.extra_keys
+    return 판정.status == "" and not (판정.missing_keys or 판정.bad_keys or 판정.extra_keys)
 
 
 def no_reason(건: dict) -> bool:
     """바꿀 이유가 없는 건. 검색 목적이 없고 후기를 찾는 조건도 없다."""
     return 건["input"]["search_purpose"] is None and not 건["expected"].get("review_request")
+
+
+def rankable(건: dict) -> bool:
+    """순위가 달라질 수 있는 건. 후보가 둘 이상이다."""
+    return len(건["products"]) > 1
 
 
 # ── 순위 ─────────────────────────────────────────────────────────
@@ -204,27 +216,37 @@ def _비율(맞음: int, 전체: int) -> Optional[float]:
     return 맞음 / 전체 if 전체 else None
 
 
+def _순위_바뀜(판정들: Sequence[tuple[Trial, Judged]]) -> list[bool]:
+    """보정한 가중치로 줄 세운 상위 5개가 보정 전과 다른가. 순위가 달라질 수 있는 건만 본다."""
+    return [
+        rank(t.case, final_weights(t.case, 판정.multipliers)) != rank(t.case, t.case["input"]["weights"])
+        for t, 판정 in 판정들 if rankable(t.case)
+    ]
+
+
+def _규칙_밖_바뀜(판정들: Sequence[tuple[Trial, Judged]]) -> list[bool]:
+    """기준이 걸리지 않은 항목마다 바꿨는가. 배수를 읽은 답만 본다."""
+    return [키 in 판정.unruled_changed for t, 판정 in 판정들 if 판정.status == ""
+            for 키 in active_keys(t.case) if 키 not in 판정.checks]
+
+
 def summarize_run(trials: Sequence[Trial]) -> dict[str, Optional[float]]:
     """한 번 실행한 결과의 측정값."""
     판정들 = [(t, judge(t)) for t in trials]
     답한 = [(t, 판정) for t, 판정 in 판정들 if 판정.status == ""]
     기준 = [지킴 for _, 판정 in 판정들 for 지킴 in 판정.checks.values()]
     기준_건 = [판정 for _, 판정 in 판정들 if 판정.checks]
-    규칙_밖 = [(키 in 판정.unruled_changed) for t, 판정 in 판정들
-               for 키 in active_keys(t.case) if 키 not in 판정.checks]
-    이유_없음 = [판정 for t, 판정 in 판정들 if no_reason(t.case)]
-    항목_수 = sum(len(active_keys(t.case)) for t, _ in 답한)
+    규칙_밖 = _규칙_밖_바뀜(판정들)
+    이유_없음 = [판정 for t, 판정 in 답한 if no_reason(t.case)]
     시간 = [t.seconds for t in trials]
     호출 = [c for t in trials for c in t.calls]
-    순위_바뀜 = [
-        rank(t.case, final_weights(t.case, 판정.multipliers)) != rank(t.case, t.case["input"]["weights"])
-        for t, 판정 in 판정들
-    ]
+    순위_바뀜 = _순위_바뀜(판정들)
     return {
         "형식을 지킨 답 비율": _비율(sum(well_formed(판정) for _, 판정 in 판정들), len(판정들)),
         "호출이 실패한 비율": _비율(sum(판정.status == FAILED for _, 판정 in 판정들), len(판정들)),
         "답이 JSON 객체가 아닌 비율": _비율(sum(판정.status == BAD_FORMAT for _, 판정 in 판정들), len(판정들)),
-        "배수가 없거나 범위 밖이라 1.0 이 된 항목 비율": _비율(sum(len(판정.bad_keys) for _, 판정 in 답한), 항목_수),
+        "켜진 항목이 빠진 답 비율": _비율(sum(bool(판정.missing_keys) for _, 판정 in 답한), len(답한)),
+        "값이 숫자가 아니거나 범위 밖인 답 비율": _비율(sum(bool(판정.bad_keys) for _, 판정 in 답한), len(답한)),
         "켜지지 않은 항목을 적은 답 비율": _비율(sum(bool(판정.extra_keys) for _, 판정 in 답한), len(답한)),
         "판단 기준을 지킨 비율": _비율(sum(기준), len(기준)),
         "판단 기준을 모두 지킨 건 비율": _비율(sum(all(판정.checks.values()) for 판정 in 기준_건), len(기준_건)),
@@ -276,7 +298,7 @@ def top_agreement(runs: Sequence[Sequence[Trial]], k: int = TOP_K) -> Optional[f
         return None
     같음 = []
     for 시도들 in _건별(runs).values():
-        if len(시도들) < 2:
+        if len(시도들) < 2 or not rankable(시도들[0].case):
             continue
         순위들 = {tuple(rank(t.case, final_weights(t.case, judge(t).multipliers), k)) for t in 시도들}
         같음.append(len(순위들) == 1)
@@ -415,10 +437,8 @@ def to_markdown(
     for 목적 in PURPOSES:
         그_목적 = [(t, 판정) for t, 판정 in 판정들 if t.case["input"]["search_purpose"] == 목적]
         기준 = [v for _, 판정 in 그_목적 for v in 판정.checks.values()]
-        밖 = [(키 in 판정.unruled_changed) for t, 판정 in 그_목적
-              for 키 in active_keys(t.case) if 키 not in 판정.checks]
-        바뀜 = [rank(t.case, final_weights(t.case, 판정.multipliers)) != rank(t.case, t.case["input"]["weights"])
-                for t, 판정 in 그_목적]
+        밖 = _규칙_밖_바뀜(그_목적)
+        바뀜 = _순위_바뀜(그_목적)
         줄.append(f"| {purpose_name(목적)} | {len(그_목적)} | {_값_글(_비율(sum(기준), len(기준)), True)} | "
                   f"{_값_글(_비율(sum(밖), len(밖)), True)} | {_값_글(_비율(sum(바뀜), len(바뀜)), True)} |")
 
@@ -459,12 +479,16 @@ def to_markdown(
             양식[f"**{t.case['id']}** {FAILED}. {t.error}"] += 1
         elif 판정.status == BAD_FORMAT:
             양식[f"**{t.case['id']}** {BAD_FORMAT}. 답: {str(t.answer)[:80]!r}"] += 1
-        elif 판정.bad_keys or 판정.extra_keys:
-            양식[f"**{t.case['id']}** 답: {str(t.answer)[:120]}"] += 1
+        elif 판정.bad_keys or 판정.extra_keys or 판정.missing_keys:
+            사유 = [f"{이름}: {', '.join(키들)}" for 이름, 키들 in (
+                ("틀린 값", 판정.bad_keys), ("켜지지 않은 항목", 판정.extra_keys), ("빠진 항목", 판정.missing_keys),
+            ) if 키들]
+            양식[f"**{t.case['id']}** {'. '.join(사유)}. 답: {str(t.answer)[:120]}"] += 1
     줄 += ["", f"## 형식을 못 지킨 답 ({len(양식)}가지)", ""]
     if not 양식:
         줄.append("없다.")
-    for 글, 횟수 in list(양식.items())[:양식_예시_수]:
+    # 빠진 항목만 있는 답은 흔할 수 있어 뒤에 싣는다
+    for 글, 횟수 in sorted(양식.items(), key=lambda 쌍: "** 빠진 항목: " in 쌍[0])[:양식_예시_수]:
         줄.append(f"- {글} ({len(runs)}번 중 {횟수}번)")
     if len(양식) > 양식_예시_수:
         줄.append(f"- (나머지 {len(양식) - 양식_예시_수}가지는 싣지 않았다)")
