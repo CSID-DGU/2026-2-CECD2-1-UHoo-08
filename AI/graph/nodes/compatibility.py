@@ -11,6 +11,8 @@ WRITES: routine_check
     counts      견준 쌍의 수. 괜찮음(ok) · 시간대 분리(separate) · 함께 쓰지 않음(avoid)
     schedule    아침 · 저녁 순서 (rules/routine_schedule.py)
     uncompared  성분 정보가 없어 견주지 못한 보유 제품 수. 모르는 것을 "괜찮음"으로 세지 않는다
+    checked     점검할 때 쓰는 중이던 보유 제품 전부. 견주지 못한 제품도 넣는다.
+                BE 가 지금 쓰는 제품과 같은지 보고 지난 결과를 가려내므로, 빼면 카드가 분석 전으로 남는다
 
 판정은 PreFilter 와 같은 규칙이다(rules/compatibility.find_pairs, services/ingredient_store).
 Alternative(루틴 모드)가 AVOID 쌍에서 바꿀 제품을 고른다.
@@ -67,13 +69,13 @@ def check_routine(items: list[dict], rules: list[dict]) -> dict:
         "counts": 개수,
         "schedule": build_schedule(items, 일정용),
         "uncompared_count": len(items) - len(견줄),
-        "checked_user_product_ids": [i["user_product_id"] for i in 견줄],
+        "checked_user_product_ids": [i["user_product_id"] for i in items],
     }
 
 
 async def compatibility(state: GraphState) -> dict:
     보유 = state.get("inventory") or []
     점검 = check_routine(보유, await _rules() if len(보유) >= 2 else [])
-    logger.info("compatibility: 보유 %d개, 견줌 %d개, %s",
-                len(보유), len(점검["checked_user_product_ids"]), 점검["counts"])
+    logger.info("compatibility: 보유 %d개, 견주지 못함 %d개, %s",
+                len(보유), 점검["uncompared_count"], 점검["counts"])
     return {"routine_check": 점검}
