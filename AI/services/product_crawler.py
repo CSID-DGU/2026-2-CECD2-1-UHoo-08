@@ -18,7 +18,7 @@ from google import genai
 
 from config import settings
 from db.supabase_client import get_supabase
-from prompts.gemini_extraction import FEATURE_SCHEMAS
+from prompts.gemini_extraction import FEATURE_SCHEMAS, build_search_prompt
 from prompts.product_types_text import PRODUCT_TYPE_RULE, category_label
 from rules.product_candidate import check_candidate, find_duplicate
 from rules.product_types import CATEGORY_NAMES, CATEGORY_TYPES, product_types
@@ -119,7 +119,7 @@ def _make_type_search_prompt(
     prompt = (
         f"올리브영에서 현재 판매 중인 인기 {CATEGORY_NAMES[category]} 가운데 {product_type} 제품 {limit}개를 "
         f"웹에서 검색해 정리하라. {product_type}이 아닌 제품은 넣지 마라. 브랜드를 고르게 섞어라. "
-        "같은 제품의 용량, 색상, 기획 세트는 하나로 본다. "
+        "같은 제품의 용량, 색상, 기획 세트는 하나로 보고, 제품명과 가격은 본품 하나를 기준으로 적어라. "
         "제품마다 정확한 제품명, 브랜드, 정가, 올리브영, 쿠팡, 네이버쇼핑 판매가, 평점, 리뷰 수, "
         "후기에서 반복되는 의견, 주요 성분, 제품 특징을 적어라. 확인하지 못한 값은 확인 못 함이라고 적어라."
     )
@@ -136,6 +136,41 @@ def _make_type_rule(category: str, product_type: str, brands: Iterable[str]) -> 
         "image_url 은 null 로 둔다. 특징도 검색한 내용에서 알 수 있는 값만 쓰고 모르면 null 로 둔다. "
         f"아래에 있는 브랜드는 그 표기 그대로 쓴다: {', '.join(sorted(set(brands)))}"
     )
+
+
+_LOOK_UP_WORKERS = 4
+_DETAIL_KEYS = ("original_price", "price_options", "average_score", "review_count", "skin_type_satisfaction")
+
+_DETAIL_PROMPT = """아래 제품의 가격과 평점을 JSON 으로 정리하라. 설명 없이 JSON 만 출력하라.
+제품: {brand} {name}
+
+{{"products": [{{
+  "original_price": 본품 하나의 공식 정가(숫자),
+  "price_options": [{{"platform": "올리브영 | 쿠팡 | 네이버쇼핑", "price": 숫자, "shipping_fee": 숫자, "final_price": 숫자}}],
+  "average_score": 올리브영 평점(5점 만점, 소수점 1자리),
+  "review_count": 올리브영 리뷰 수(숫자),
+  "skin_type_satisfaction": {{"skinType": "건성 | 지성 | 복합 | 민감", "satisfactionPercent": 숫자}}
+}}]}}"""
+
+_DETAIL_RULE = (
+    "검색한 내용에 있는 값만 쓰고 없으면 null 로 둔다. 판매가를 확인하지 못한 매장은 뺀다. "
+    "1+1, 기획 세트, 다른 용량의 가격은 쓰지 않는다. final_price 는 할인이 적용된 실제 판매가다."
+)
+
+
+def _look_up(client: Any, product: Dict[str, Any]) -> Dict[str, Any]:
+    """상품 하나를 다시 찾아 확인한 가격과 평점. 여러 상품을 한 번에 찾으면 이 값들이 빠진다.
+
+    찾지 못하면 빈 값이고, 앞에서 찾은 값을 그대로 쓴다.
+    """
+    try:
+        found = search_text(client, build_search_prompt(product["name"], product["brand"], "", "", ""))
+        rows = _parse_response(organize(client, _DETAIL_PROMPT.format(**product), found, _DETAIL_RULE))
+        row = rows[0] if rows else {}
+        return {key: row[key] for key in _DETAIL_KEYS if row.get(key)}
+    except Exception as e:
+        print(f"[크롤러] 자세히 찾기 실패 {product['name']}: {type(e).__name__}")
+        return {}
 
 
 def find_by_type(
@@ -156,19 +191,35 @@ def find_by_type(
     raws = _parse_response(organize(client, _make_prompt(category, limit), found, rule))
 
     choices, keys = _feature_rules(category)
-    products: List[Dict[str, Any]] = []
+    passed: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
     dropped: List[Dict[str, Any]] = []
+
+    def drop(raw: Dict[str, Any], reason: Optional[str]) -> None:
+        dropped.append({"name": raw.get("name"), "brand": raw.get("brand"), "reason": reason})
+
     for raw in raws:
         product, reason = check_candidate(raw, category, product_type, choices, keys)
         if product:
-            duplicate = find_duplicate(product, [*known, *products])
+            duplicate = find_duplicate(product, [*known, *(p for _, p in passed)])
             if duplicate:
                 product, reason = None, f"이미 있음 ({duplicate['name']})"
         if product:
-            products.append(product)
+            passed.append((raw, product))
         else:
-            dropped.append({"name": raw.get("name"), "brand": raw.get("brand"), "reason": reason})
-    return {"products": products[:limit], "dropped": dropped}
+            drop(raw, reason)
+
+    products: List[Dict[str, Any]] = []
+    passed = passed[:limit]
+    with ThreadPoolExecutor(max_workers=_LOOK_UP_WORKERS) as executor:
+        details = executor.map(lambda pair: _look_up(client, pair[1]), passed)
+        for (raw, _), detail in zip(passed, details):
+            # 자세히 찾은 값이 앞에서 찾은 값과 어긋나 검사에 걸리면 버린다
+            product, reason = check_candidate({**raw, **detail}, category, product_type, choices, keys)
+            if product:
+                products.append(product)
+            else:
+                drop(raw, reason)
+    return {"products": products, "dropped": dropped}
 
 
 # ── DB 저장 ────────────────────────────────────────────────────────────────

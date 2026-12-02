@@ -130,7 +130,7 @@ _마스카라 = (
 
 
 def test_종류별로_찾은_상품은_저장하지_않고_중복을_뺀다(monkeypatch):
-    client = _모델(_답("마스카라 글", 출처=1), _답(_마스카라))
+    client = _모델(_답("마스카라 글", 출처=1), _답(_마스카라), _답("자세한 글", 출처=1), _답('{"products": []}'))
     monkeypatch.setattr(product_crawler, "genai", NS(Client=lambda **_: client))
     있는 = {"brand": "CLIO", "name": "클리오 킬래쉬 마스카라 7g", "feature_json": {"product_type": "마스카라"}}
     with patch.object(product_crawler, "get_supabase") as sb:
@@ -154,3 +154,30 @@ def test_특징_스키마에서_허용값과_키를_읽는다():
         허용값, 키들 = product_crawler._feature_rules(카테고리)
         assert "product_type" in 키들 and "product_type" not in 허용값
     assert product_crawler._feature_rules("eye")[0]["finish"] == ("매트", "쉬머", "글리터")
+
+
+def test_자세히_찾은_가격과_평점으로_바꾼다(monkeypatch):
+    자세히 = (
+        '{"products": [{"original_price": 13000, "average_score": 4.7, "review_count": null,'
+        ' "price_options": [{"platform": "쿠팡", "final_price": 9900}], "name": "다른 이름"}]}'
+    )
+    client = _모델(_답("글", 출처=1), _답(_마스카라), _답("글", 출처=1), _답(자세히))
+    monkeypatch.setattr(product_crawler, "genai", NS(Client=lambda **_: client))
+    있는 = {"brand": "CLIO", "name": "킬래쉬 마스카라", "feature_json": {}}
+    [상품] = product_crawler.find_by_type("eye", "마스카라", 5, [있는])["products"]
+    assert (상품["name"], 상품["original_price"], 상품["average_score"]) == ("새 마스카라", 13000, 4.7)
+    assert [옵션["platform"] for 옵션 in 상품["price_options"]] == ["쿠팡"]
+
+
+def test_자세히_찾지_못하면_앞에서_찾은_값을_쓴다():
+    client = _모델(*[_답("기억")] * 3)
+    assert product_crawler._look_up(client, {"brand": "B", "name": "N"}) == {}
+
+
+def test_자세히_찾은_값이_어긋나면_버린다(monkeypatch):
+    자세히 = '{"products": [{"original_price": 90000}]}'
+    client = _모델(_답("글", 출처=1), _답(_마스카라), _답("글", 출처=1), _답(자세히))
+    monkeypatch.setattr(product_crawler, "genai", NS(Client=lambda **_: client))
+    있는 = {"brand": "CLIO", "name": "킬래쉬 마스카라", "feature_json": {}}
+    결과 = product_crawler.find_by_type("eye", "마스카라", 5, [있는])
+    assert not 결과["products"] and "판매가" in 결과["dropped"][-1]["reason"]

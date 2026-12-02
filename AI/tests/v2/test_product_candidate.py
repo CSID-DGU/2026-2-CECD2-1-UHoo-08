@@ -1,7 +1,7 @@
 """크롤러가 찾은 상품의 중복과 값 검사."""
 import pytest
 
-from rules.product_candidate import check_candidate, find_duplicate, same_product
+from rules.product_candidate import check_candidate, clean_name, find_duplicate, same_product
 
 _허용값 = {"finish": ("매트", "쉬머", "글리터")}
 _키들 = ["product_type", "finish", "waterproof"]
@@ -105,3 +105,19 @@ def test_정가와_너무_다른_판매가는_뺀다():
 def test_성분은_특징_밖에서_받아_특징에_넣는다():
     상품, _ = _검사(key_ingredient=["판테놀", " ", "판테놀", "비오틴"])
     assert 상품["feature_json"]["key_ingredient"] == ["판테놀", "비오틴"]
+
+
+@pytest.mark.parametrize("이름, 남은", [
+    ("클리오 킬 래쉬 수퍼프루프 마스카라 (1호 롱컬링 / 기획세트)", "클리오 킬 래쉬 수퍼프루프 마스카라"),
+    ("에뛰드 컬 픽스 마스카라 (블랙 / 1+1 기획)", "에뛰드 컬 픽스 마스카라"),
+    ("[2026 어워즈 기획] 클렌징 오일 200ml 더블 기획", "클렌징 오일"),
+    ("워터뱅크 크림 (건성용)", "워터뱅크 크림 (건성용)"),
+    ("1025 독도 클렌저", "1025 독도 클렌저"),
+])
+def test_상품명에서_호수와_구성_표기를_뺀다(이름, 남은):
+    assert clean_name(이름) == 남은
+    assert _검사(name=이름)[0]["name"] == 남은
+
+
+def test_구성_표기뿐인_이름은_버린다():
+    assert "구성 표기" in _검사(name="(1+1 기획)")[1]

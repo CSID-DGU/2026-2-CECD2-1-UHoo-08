@@ -27,6 +27,22 @@ _구성_표기 = re.compile(
 )
 
 
+# 호수, 용량, 세트 구성을 적은 괄호. "(건성용)" 처럼 제품을 나누는 괄호는 남긴다
+_구성_괄호 = re.compile(r"[\[(][^\])]*(?:\d|기획|세트|단품|본품|리필|증정|택)[^\])]*[\])]")
+_끝_구성 = re.compile(
+    r"\s+(?:\d+(?:\.\d+)?\s*(?:ml|g|매|개입|입|종|colors?)|\d+\s*\+\s*\d+|단품|본품|더블|트리플|기획|세트|한정)$",
+    re.IGNORECASE,
+)
+
+
+def clean_name(이름: str) -> str:
+    """호수, 용량, 기획 세트 표기를 뺀 상품명."""
+    글 = " ".join(_구성_괄호.sub(" ", 이름).split())
+    while (줄인 := _끝_구성.sub("", 글)) != 글:
+        글 = 줄인
+    return 글
+
+
 def _남기기(글: str) -> str:
     return re.sub(r"[^0-9a-z가-힣]", "", 글.casefold())
 
@@ -117,6 +133,9 @@ def check_candidate(
     이름, 브랜드 = (raw.get(키) for 키 in ("name", "brand"))
     if not all(isinstance(값, str) and 값.strip() for 값 in (이름, 브랜드)):
         return None, "이름이나 브랜드 없음"
+    이름 = clean_name(이름)
+    if not 이름:
+        return None, "구성 표기뿐인 이름"
     특징 = raw.get("feature_json")
     if not isinstance(특징, dict):
         return None, "특징 없음"
@@ -139,7 +158,7 @@ def check_candidate(
     리뷰_수 = _수(raw.get("review_count"), 0, 10_000_000)
     요약 = raw.get("review_summary")
     return {
-        "name": 이름.strip(),
+        "name": 이름,
         "brand": 브랜드.strip().upper(),
         "category": category,
         "original_price": 정가,
