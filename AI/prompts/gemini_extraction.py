@@ -58,7 +58,7 @@ FEATURE_SCHEMAS: dict[str, str] = {카테고리: _스키마(카테고리) for �
 
 def build_search_prompt(product_name: str, brand: str, shade: str, volume: str, unit: str) -> str:
     """웹에서 찾은 내용을 글로 받는 프롬프트. JSON 을 요구하면 모델이 검색하지 않고 답한다."""
-    옵션 = " ".join(값 for 값 in (shade, f"{volume}{unit}" if volume else "") if 값)
+    옵션 = " ".join(str(값) for 값 in (shade, f"{volume}{unit}" if volume else "") if 값)
     return (
         f"{brand} {product_name} {옵션}".strip()
         + " 제품의 올리브영, 쿠팡, 네이버쇼핑 현재 판매가와 공식 정가, 올리브영 평점과 리뷰 수, "
@@ -79,7 +79,8 @@ def add_search_result(prompt: str, search_text: str) -> str:
 
 ---
 
-가격, 평점, 리뷰 수, 만족도는 검색한 내용에 있는 값만 쓴다. 없으면 null 로 둔다."""
+가격, 평점, 리뷰 수, 만족도는 검색한 내용에 있는 값만 쓴다. 없으면 null 로 둔다.
+판매가를 확인하지 못한 매장은 options 에서 뺀다."""
 
 
 def build_prompt(product_name: str, brand: str, category_main: str,

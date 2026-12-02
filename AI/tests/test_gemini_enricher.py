@@ -76,3 +76,25 @@ def test_정리만_실패하면_검색은_다시_하지_않는다(monkeypatch):
     assert gemini_enricher.enrich_product(_제품) == {"price_data": {}}
     assert len(보낸["검색"]) == 1
     assert len(보낸["정리"]) == 2
+
+
+@pytest.mark.parametrize("shade, 기대", [(21, "블랙 쿠션 21 15g"), ("21N1", "블랙 쿠션 21N1 15g"), (None, "블랙 쿠션 15g")])
+def test_검색_문장은_숫자_색상도_받는다(shade, 기대):
+    from prompts.gemini_extraction import build_search_prompt
+
+    assert 기대 in build_search_prompt("블랙 쿠션", "HERA", shade, 15, "g")
+
+
+def test_저장할_때_가격을_모르는_매장은_뺀다(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from agents.product_agent import product_repository
+
+    sb = MagicMock()
+    monkeypatch.setattr(product_repository, "get_supabase", lambda: sb)
+    product_repository.save_enriched("p1", {"price_data": {
+        "best_option": {"platform": "올리브영", "final_price": 13000},
+        "options": [{"platform": "올리브영", "final_price": 13000}, {"platform": "쿠팡", "final_price": None}],
+    }})
+    저장 = sb.table.return_value.update.call_args.args[0]
+    assert [m["storeName"] for m in 저장["stores"]] == ["올리브영"]

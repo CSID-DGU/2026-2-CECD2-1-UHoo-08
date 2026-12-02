@@ -18,6 +18,10 @@ def _make_client(temperature: float) -> ChatGoogleGenerativeAI:
         google_api_key=settings.GEMINI_API_KEY,
         temperature=temperature,
         max_output_tokens=8192,
+        # 시간을 정하지 않으면 응답이 안 올 때 끝없이 기다린다. 시도 횟수의 기본값은
+        # 여섯 번이라, 30초를 기다리는 사진으로 찾기에 맞게 줄인다.
+        timeout=15,
+        max_retries=2,
     )
 
 

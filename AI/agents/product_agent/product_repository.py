@@ -121,6 +121,8 @@ def save_enriched(product_id: str, enriched: dict) -> None:
             "isLowest": opt.get("platform") == best_platform,
         }
         for opt in options
+        # 가격을 모르는 매장은 빼야 한다. 화면이 가격을 숫자로 읽는다
+        if opt.get("final_price")
     ]
 
     review_data = enriched.get("review_data") or {}

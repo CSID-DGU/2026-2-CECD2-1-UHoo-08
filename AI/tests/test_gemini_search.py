@@ -86,3 +86,34 @@ def test_후기_수집은_출처가_있는_후기를_저장한다():
         결과 = review_collector._collect_for_product({"brand": "B", "name": "N", "product_id": "p1"}, 8)
     assert 결과["saved"] == 1
     sb.return_value.table.assert_called_once_with("reviews")
+
+
+def test_검색과_정리_호출에_기다리는_시간을_정한다():
+    client = _모델(_답("찾음", 출처=1), _답("{}"))
+    gemini_search.organize(client, "형식", gemini_search.search_text(client, "질문"), "규칙")
+    for 순번 in (0, 1):
+        assert _보낸(client, 순번)["config"].http_options.timeout == gemini_search._기다림_ms
+
+
+def test_시간을_넘긴_후기_수집은_오류로_남는다():
+    client = _모델(TimeoutError("시간 초과"))
+    with patch.object(review_collector, "genai") as genai, patch.object(review_collector, "get_supabase"):
+        genai.Client.return_value = client
+        결과 = review_collector._collect_for_product({"brand": "B", "name": "N", "product_id": "p1"}, 8)
+    assert 결과["status"] == "error"
+
+
+def test_가격을_모르는_매장은_최저가에서_뺀다():
+    매장들 = product_crawler._build_stores([
+        {"platform": "올리브영", "price": 13000, "final_price": 13000},
+        {"platform": "쿠팡", "price": None, "final_price": None},
+    ])
+    assert [(m["storeName"], m["isLowest"]) for m in 매장들] == [("올리브영", True)]
+    assert product_crawler._build_stores([{"platform": "쿠팡", "price": None}]) == []
+
+
+def test_가격을_아는_매장의_최저가_표시는_그대로다():
+    매장들 = product_crawler._build_stores([
+        {"platform": "올리브영", "final_price": 13000}, {"platform": "쿠팡", "price": 12000},
+    ])
+    assert [m["isLowest"] for m in 매장들] == [False, True]

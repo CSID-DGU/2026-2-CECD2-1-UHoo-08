@@ -92,7 +92,8 @@ def _make_search_prompt(category: str, limit: int) -> str:
 
 _정리_규칙 = (
     "검색한 내용에 있는 제품만 넣는다. 개수가 모자라도 채우지 않는다. "
-    "가격, 평점, 리뷰 수, 만족도, 주소는 검색한 내용에 있는 값만 쓰고 없으면 null 로 둔다."
+    "정가, 평점, 리뷰 수, 만족도, 주소는 검색한 내용에 있는 값만 쓰고 없으면 null 로 둔다. "
+    "판매가를 확인하지 못한 매장은 price_options 에서 뺀다."
 )
 
 
@@ -159,6 +160,8 @@ def _set_product_image(product_id: str, brand: str, name: str, cdn_image_url: Op
 
 def _build_stores(price_options: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """price_options → stores 형식 변환 (product_repository.save_enriched 동일 패턴)."""
+    # 가격을 모르는 매장은 뺀다. 0원으로 세면 최저가 표시가 틀린다
+    price_options = [o for o in price_options if o.get("final_price") or o.get("price")]
     if not price_options:
         return []
     best_price = min((o.get("final_price") or o.get("price") or 0) for o in price_options)
@@ -227,7 +230,7 @@ def crawl_and_seed(category: str, limit: int = 10) -> Dict[str, Any]:
             return {"status": "skipped", "name": p.get("name"), "brand": p.get("brand"), "reason": "upsert 실패"}
         _upsert_product_data(product_id, p, feature_json)
         price_options = p.get("price_options") or []
-        lowest = min((o.get("final_price") or o.get("price") or 0 for o in price_options), default=None)
+        lowest = min((s["price"] for s in _build_stores(price_options)), default=None)
         return {
             "status": "saved",
             "name": p.get("name"),
