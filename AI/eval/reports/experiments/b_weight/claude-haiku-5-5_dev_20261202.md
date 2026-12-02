@@ -7,6 +7,7 @@
 - 모델 설정: temperature 보내지 않음 (받지 않는 모델), 생각 기능 끔, JSON 응답 프롬프트로만 지킴 (강제하는 옵션 없음)
 - 응답 제한 시간: 10초 (서비스와 같음)
 - 코드: 4eb611b
+- 다시 채점한 코드: ec68f08
 - 반복: 1번
 
 ## 측정값
@@ -16,13 +17,14 @@
 | 형식을 지킨 답 비율 | 57.9% | - | 57.9% |
 | 호출이 실패한 비율 | 0.0% | - | 0.0% |
 | 답이 JSON 객체가 아닌 비율 | 0.0% | - | 0.0% |
-| 배수가 없거나 범위 밖이라 1.0 이 된 항목 비율 | 27.1% | - | 27.1% |
+| 켜진 항목이 빠진 답 비율 | 42.1% | - | 42.1% |
+| 값이 숫자가 아니거나 범위 밖인 답 비율 | 0.0% | - | 0.0% |
 | 켜지지 않은 항목을 적은 답 비율 | 0.0% | - | 0.0% |
 | 판단 기준을 지킨 비율 | 97.3% | - | 97.3% |
 | 판단 기준을 모두 지킨 건 비율 | 95.1% | - | 95.1% |
 | 기준이 없는 항목을 바꾼 비율 | 2.3% | - | 2.3% |
 | 바꿀 이유가 없는 건을 그대로 둔 비율 | 95.2% | - | 95.2% |
-| 보정 전과 상위 5개가 달라진 비율 | 43.4% | - | 43.4% |
+| 보정 전과 상위 5개가 달라진 비율 | 48.5% | - | 48.5% |
 | 걸린 시간 가운데 값(초) | 0.678 | - | 0.678 |
 | 걸린 시간 느린 쪽 값(초) | 0.796 | - | 0.796 |
 | 호출당 입력 토큰 | 728.186 | - | 728.186 |
@@ -53,11 +55,11 @@
 
 | 검색 목적 | 건 | 판단 기준을 지킨 비율 | 기준이 없는 항목을 바꾼 비율 | 상위 5개가 달라진 비율 |
 | --- | ---: | ---: | ---: | ---: |
-| 없음 | 29 | 100.0% | 2.2% | 13.8% |
-| DAILY | 29 | 94.3% | 1.8% | 55.2% |
-| GIFT | 29 | 100.0% | 2.2% | 62.1% |
-| TRAVEL | 29 | 100.0% | 1.2% | 55.2% |
-| SPECIAL | 29 | 92.9% | 4.4% | 31.0% |
+| 없음 | 29 | 100.0% | 2.2% | 15.4% |
+| DAILY | 29 | 94.3% | 1.8% | 61.5% |
+| GIFT | 29 | 100.0% | 2.2% | 69.2% |
+| TRAVEL | 29 | 100.0% | 1.2% | 61.5% |
+| SPECIAL | 29 | 92.9% | 4.4% | 34.6% |
 
 ## 기준이 없는 항목을 바꾼 횟수
 
@@ -84,16 +86,16 @@
 
 ## 형식을 못 지킨 답 (61가지)
 
-- **weight-g-0104/GIFT** 답: {'review': 1.3, 'personalization': 0.8} (1번 중 1번)
-- **weight-g-0104/SPECIAL** 답: {'review': 1.2, 'personalization': 1.2} (1번 중 1번)
-- **weight-g-0105/GIFT** 답: {'review': 1.3, 'personalization': 0.8} (1번 중 1번)
-- **weight-g-0105/SPECIAL** 답: {'review': 1.2, 'personalization': 1.1} (1번 중 1번)
-- **weight-g-0106/GIFT** 답: {'review': 1.3, 'personalization': 0.8} (1번 중 1번)
-- **weight-g-0110/GIFT** 답: {'review': 1.2, 'personalization': 0.8} (1번 중 1번)
-- **weight-g-0110/SPECIAL** 답: {'review': 1.2, 'personalization': 1.1} (1번 중 1번)
-- **weight-g-0113/GIFT** 답: {'review': 1.3, 'personalization': 0.8} (1번 중 1번)
-- **weight-g-0113/SPECIAL** 답: {'review': 1.2, 'personalization': 1.2} (1번 중 1번)
-- **weight-g-0116/없음** 답: {'review': 1.3, 'query_fit': 1.1} (1번 중 1번)
+- **weight-g-0104/GIFT** 빠진 항목: budget_fit, price_value, query_fit. 답: {'review': 1.3, 'personalization': 0.8} (1번 중 1번)
+- **weight-g-0104/SPECIAL** 빠진 항목: budget_fit, price_value, query_fit. 답: {'review': 1.2, 'personalization': 1.2} (1번 중 1번)
+- **weight-g-0105/GIFT** 빠진 항목: budget_fit, price_value, query_fit. 답: {'review': 1.3, 'personalization': 0.8} (1번 중 1번)
+- **weight-g-0105/SPECIAL** 빠진 항목: budget_fit, price_value, query_fit. 답: {'review': 1.2, 'personalization': 1.1} (1번 중 1번)
+- **weight-g-0106/GIFT** 빠진 항목: budget_fit, price_value, query_fit. 답: {'review': 1.3, 'personalization': 0.8} (1번 중 1번)
+- **weight-g-0110/GIFT** 빠진 항목: budget_fit, price_value, query_fit. 답: {'review': 1.2, 'personalization': 0.8} (1번 중 1번)
+- **weight-g-0110/SPECIAL** 빠진 항목: budget_fit, price_value, query_fit. 답: {'review': 1.2, 'personalization': 1.1} (1번 중 1번)
+- **weight-g-0113/GIFT** 빠진 항목: budget_fit, price_value, query_fit. 답: {'review': 1.3, 'personalization': 0.8} (1번 중 1번)
+- **weight-g-0113/SPECIAL** 빠진 항목: budget_fit, price_value, query_fit. 답: {'review': 1.2, 'personalization': 1.2} (1번 중 1번)
+- **weight-g-0116/없음** 빠진 항목: budget_fit, personalization, price_value. 답: {'review': 1.3, 'query_fit': 1.1} (1번 중 1번)
 - (나머지 51가지는 싣지 않았다)
 
 ## 답 예시
@@ -108,4 +110,4 @@
 
 ## 원인과 다음 조치
 
-- (여기에 적는다)
+- 연습용은 측정 규칙을 맞추는 데 썼다. 고친 규칙과 이유는 `summary_20261202.md` 에 있다.
