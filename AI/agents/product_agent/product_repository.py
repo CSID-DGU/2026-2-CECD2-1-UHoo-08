@@ -1,5 +1,5 @@
 from datetime import datetime, timezone, timedelta
-from typing import Optional
+from typing import Callable, Optional
 
 from db.supabase_client import get_supabase
 
@@ -100,8 +100,11 @@ def save_new_product(product: dict) -> str:
     return res.data[0]["product_id"]
 
 
-def save_enriched(product_id: str, enriched: dict) -> None:
-    """Gemini 보강 결과를 products 테이블에 upsert."""
+def save_enriched(product_id: str, enriched: dict, later: Optional[Callable] = None) -> None:
+    """Gemini 보강 결과를 products 테이블에 upsert.
+
+    later 를 주면 후기 임베딩을 later(함수, *인자) 로 넘긴다. 없으면 바로 저장한다.
+    """
     import json as _json
     sb = get_supabase()
 
@@ -150,9 +153,12 @@ def save_enriched(product_id: str, enriched: dict) -> None:
     product_id_val = payload.pop("product_id")
     sb.table("products").update(payload).eq("product_id", product_id_val).execute()
 
-    # review_embeddings 저장 (백그라운드 처리, 실패해도 무시)
+    # review_embeddings 저장 (실패해도 무시)
     if review_data:
-        _save_review_embeddings(product_id, review_data)
+        if later is None:
+            _save_review_embeddings(product_id, review_data)
+        else:
+            later(_save_review_embeddings, product_id, review_data)
 
 
 def _save_review_embeddings(product_id: str, review_data: dict) -> None:
