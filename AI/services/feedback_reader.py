@@ -14,7 +14,9 @@ from prompts.feedback_reason import FEEDBACK_REASON_SYSTEM
 
 logger = logging.getLogger(__name__)
 
-# 글 하나에 답을 기다리는 최대 시간(초). SDK 기본값(10분)에 맡기지 않는다.
+# 요청 한 번에 답을 기다리는 최대 시간(초). SDK 기본값(10분)에 맡기지 않는다.
+# 전체 상한이 아니다. SDK 가 두 번까지 다시 보내므로 모두 늦으면 30초 남짓 걸린다.
+# 배경 작업이라 기다리는 사람이 없고, 실패하면 글을 다시 읽지 않아 재시도를 막지 않는다.
 LLM_TIMEOUT_S = 10.0
 
 

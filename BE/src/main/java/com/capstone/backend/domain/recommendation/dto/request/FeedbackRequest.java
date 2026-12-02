@@ -27,7 +27,7 @@ public class FeedbackRequest {
 
     private List<FeedbackReason> reasonTags;
 
-    /** 이유를 직접 쓴 글 */
+    /** 이유를 직접 쓴 글. 길이는 화면의 입력칸처럼 UTF-16 단위로 세어, 이모지는 보통 2자다 */
     @Size(max = 300, message = "comment는 300자 이하여야 합니다.")
     private String comment;
 }

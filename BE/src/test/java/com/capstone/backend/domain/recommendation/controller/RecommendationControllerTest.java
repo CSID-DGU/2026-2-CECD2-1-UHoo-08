@@ -613,15 +613,20 @@ class RecommendationControllerTest {
         given(recommendationFeedbackService.submit(eq(userId), eq(jobId), any()))
                 .willReturn(new FeedbackResponse("301", "의견을 다음 추천에 반영할게요", null));
 
-        mockMvc.perform(post("/recommendations/{jobId}/feedback", jobId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body.formatted("가".repeat(300))))
-                .andExpect(status().isCreated());
-        mockMvc.perform(post("/recommendations/{jobId}/feedback", jobId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body.formatted("가".repeat(301))))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        // 이모지 하나는 2자로 센다
+        for (String comment : List.of("가".repeat(300), "가".repeat(298) + "😀")) {
+            mockMvc.perform(post("/recommendations/{jobId}/feedback", jobId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body.formatted(comment)))
+                    .andExpect(status().isCreated());
+        }
+        for (String comment : List.of("가".repeat(301), "가".repeat(299) + "😀")) {
+            mockMvc.perform(post("/recommendations/{jobId}/feedback", jobId)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body.formatted(comment)))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        }
     }
 
     @Test
