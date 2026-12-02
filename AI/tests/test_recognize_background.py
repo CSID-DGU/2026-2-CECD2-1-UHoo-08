@@ -67,3 +67,22 @@ def test_요청이_겹쳐도_모델을_한_번만_불러온다(monkeypatch):
     for 하나 in 일꾼:
         하나.join()
     assert len(불러온) == 1
+
+
+def test_처음_동시에_꺼내도_같은_것을_받는다():
+    class 느린_생성:
+        def __new__(cls):
+            time.sleep(0.1)
+            return object.__new__(cls)
+
+    class 서비스(embedding_service.EmbeddingService, 느린_생성):
+        _instance = None
+
+    받은 = []
+    일꾼 = [threading.Thread(target=lambda: 받은.append(서비스.get())) for _ in range(5)]
+    for 하나 in 일꾼:
+        하나.start()
+    for 하나 in 일꾼:
+        하나.join()
+    assert len(받은) == 5
+    assert len({id(하나) for 하나 in 받은}) == 1

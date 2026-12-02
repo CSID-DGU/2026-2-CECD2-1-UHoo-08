@@ -39,7 +39,7 @@ export function ProductRecognizePage() {
   }, [productId, givenImageUrl]);
 
   const foundUrl =
-    givenImageUrl ??
+    givenImageUrl ||
     (detailImage?.productId === productId ? detailImage?.url : null);
   const imageUrl = foundUrl && foundUrl !== failedUrl ? foundUrl : null;
 

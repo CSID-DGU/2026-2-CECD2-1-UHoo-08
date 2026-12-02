@@ -32,12 +32,15 @@ class EmbeddingService:
     _model_version: str = "bge-m3-v1.5"
     # 요청이 겹칠 때 모델을 두 번 불러오면 시간과 메모리가 두 배로 든다
     _load_lock = threading.Lock()
+    # 만드는 일은 금방 끝나므로, 모델을 불러오는 동안 막히지 않게 따로 둔다
+    _instance_lock = threading.Lock()
 
     def __new__(cls) -> "EmbeddingService":
         # __new__로 싱글톤 보장. EmbeddingService()와 EmbeddingService.get() 모두 동일 인스턴스
-        if cls._instance is None:
-            cls._instance = super().__new__(cls)
-        return cls._instance
+        with cls._instance_lock:
+            if cls._instance is None:
+                cls._instance = super().__new__(cls)
+            return cls._instance
 
     @classmethod
     def get(cls) -> "EmbeddingService":
