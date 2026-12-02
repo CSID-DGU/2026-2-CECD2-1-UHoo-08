@@ -127,7 +127,9 @@ export function EnvironmentPage() {
       {summaryState === "ready" && summary && <SummarySection summary={summary} />}
 
       {data?.brief.headline && <section className="mt-4 rounded-xl bg-warn-50 p-4">
-        <h2 className="text-xs font-semibold text-warn-700">{data.brief.headline}</h2>
+        {/* 위의 최근 4주 집계와 시점, 지역이 다를 수 있어 지금 값 기준임을 밝힌다. */}
+        <p className="text-[11px] text-warn-700">지금{weather?.region ? ` · ${weather.region} 관측` : ""} 기준</p>
+        <h2 className="mt-1 text-xs font-semibold text-warn-700">{data.brief.headline}</h2>
         {data.brief.lines.map((line, index) => <p key={index} className="mt-1 text-xs leading-5 text-warn-700">{line}</p>)}
       </section>}
       {Boolean(data?.indoor.length) && <section className="mt-5">
