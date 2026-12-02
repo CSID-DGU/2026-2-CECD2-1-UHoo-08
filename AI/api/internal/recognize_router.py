@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel
 
 import agents.input_agent as input_agent
@@ -33,13 +33,14 @@ def _save_image(product_id: str, image_bytes: bytes) -> None:
 
 
 @router.post("/recognize", response_model=ProductResponse)
-def recognize(req: RecognizeRequest) -> ProductResponse:
+def recognize(req: RecognizeRequest, background: BackgroundTasks) -> ProductResponse:
     try:
         extracted = input_agent.run(req.type, req.data)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    response = product_agent.run(extracted)
+    # 임베딩은 수십 초 걸릴 수 있다. BE 는 30초만 기다리므로 응답한 뒤에 저장한다.
+    response = product_agent.run(extracted, later=background.add_task)
 
     if response.productId:
         try:
