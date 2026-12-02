@@ -1,0 +1,228 @@
+"""질의에서 브랜드를 찾고, 상품의 브랜드와 견준다.
+
+상품 마스터의 브랜드 칸은 영문이다("DR.G"). 사용자는 "닥터지" 라고 쓴다. 둘을 같은
+브랜드로 보려면 한글 이름이 있어야 해서 표로 둔다.
+
+    BRANDS      브랜드 칸의 값 → 한글 이름들. 앞의 것이 화면에 보일 이름이다
+    find        질의에서 브랜드를 찾아 브랜드 칸의 값으로 돌려준다. 없으면 None
+    same        상품의 브랜드가 그 브랜드인지
+    label       화면에 보일 이름
+
+표에 없는 브랜드는 찾지 못한다. 그런 질의는 브랜드 없이 찾던 대로 돈다. 상품 마스터에
+브랜드가 새로 들어오면 여기에 한글 이름을 더한다.
+
+질의에서는 낱말의 앞에서만 찾는다. "닥터지에서 나온" 은 찾고, 낱말 가운데에 우연히 든
+글자는 찾지 않는다. 한 글자 이름("맥")과 영문 이름은 낱말 전체가 같아야 한다.
+
+DB 없이 받은 값만으로 돈다.
+"""
+from __future__ import annotations
+
+import re
+
+BRANDS: dict[str, tuple[str, ...]] = {
+    "ESPOIR": ("에스쁘아",),
+    "DR.G": ("닥터지",),
+    "HERA": ("헤라",),
+    "ROUND LAB": ("라운드랩",),
+    "ROM&ND": ("롬앤",),
+    "THE SAEM": ("더샘",),
+    "LANEIGE": ("라네즈",),
+    "LUNA": ("루나",),
+    "MA:NYO": ("마녀공장",),
+    "AESTURA": ("에스트라",),
+    "WAKEMAKE": ("웨이크메이크",),
+    "TORRIDEN": ("토리든",),
+    "TOCOBO": ("토코보",),
+    "CELL FUSION C": ("셀퓨전씨",),
+    "BANILA CO": ("바닐라코",),
+    "WELLAGE": ("웰라쥬",),
+    "MAC": ("맥",),
+    "PERIPERA": ("페리페라",),
+    "CLIO": ("클리오",),
+    "PLANTNARA": ("식물나라",),
+    "GOODAL": ("구달",),
+    "ES NATURE": ("에스네이처",),
+    "HINCE": ("힌스",),
+    "AGE20S": ("에이지투웨니스",),
+    "ABOUT TONE": ("어바웃톤",),
+    "CNP": ("씨앤피", "차앤박"),
+    "ILLIYOON": ("일리윤",),
+    "LA ROCHE-POSAY": ("라로슈포제",),
+    "BIODERMA": ("바이오더마",),
+    "FWEE": ("퓌",),
+    "EDITB": ("에딧비",),
+    "ABIB": ("아비브",),
+    "LOVEFLEUR": ("러브플레르",),
+    "ISNTREE": ("이즈앤트리",),
+    "SKIN1004": ("스킨천사",),
+    "BRING GREEN": ("브링그린",),
+    "VT COSMETICS": ("브이티",),
+    "TIRTIR": ("티르티르",),
+    "BBIA": ("삐아",),
+    "COLORGRAM": ("컬러그램",),
+    "BIORE": ("비오레",),
+    "CODE GLOKOLOR": ("코드글로컬러",),
+    "AMUSE": ("어뮤즈",),
+    "SCINIC": ("싸이닉",),
+    "ESTEE LAUDER": ("에스티로더",),
+    "INNISFREE": ("이니스프리",),
+    "DIOR": ("디올",),
+    "REDENCE": ("리덴스",),
+    "EXCERAPY": ("엑쎄라피",),
+    "ANUA": ("아누아",),
+    "TONYMOLY": ("토니모리",),
+    "SKINCEUTICALS": ("스킨수티컬즈",),
+    "PHYSIOGEL": ("피지오겔",),
+    "VERAMORE": ("베라모어",),
+    "DR.ELSIA": ("닥터엘시아",),
+    "BENEFIT": ("베네피트",),
+    "DEAR.A": ("디어에이",),
+    "BEYOND": ("비욘드",),
+    "EGLIPS": ("이글립스",),
+    "NAMING": ("네이밍",),
+    "TFIT": ("티핏",),
+    "RISKY BEAUTY": ("리스키뷰티", "리스키"),
+    "ALTERNATIVE STEREO": ("얼터너티브스테레오",),
+    "JUNGSAEMMOOL": ("정샘물",),
+    "VDL": ("브이디엘",),
+    "COSRX": ("코스알엑스",),
+    "AHC": ("에이에이치씨",),
+    "DEWYTREE": ("듀이트리",),
+    "BIO-OIL": ("바이오오일",),
+    "URIAGE": ("유리아쥬",),
+    "BEAUTY OF JOSEON": ("조선미녀",),
+    "VASELINE": ("바세린",),
+    "DINTO": ("딘토",),
+    "YSL": ("입생로랑",),
+    "SENSEL": ("센슬",),
+    "AEQUWA": ("에쿠와",),
+    "HARUHARU WONDER": ("하루하루원더",),
+    "SO NATURAL": ("소내추럴",),
+    "AMPLE:N": ("앰플엔",),
+    "REJUVENIL": ("리쥬베닐",),
+    "CETAPHIL": ("세타필",),
+    "MINIER": ("미니어",),
+    "WONJUNGYO": ("원정요",),
+    "SIABARRIER": ("시아베리어",),
+    "MEDICUBE": ("메디큐브",),
+    "CURECODE": ("큐어코드",),
+    "LABCLE": ("랩클",),
+    "ATHE": ("아떼",),
+    "ERBORIAN": ("에르보리앙",),
+    "GPDERM": ("지피덤",),
+    "TOUCH IN SOL": ("터치인솔",),
+    "2AN": ("투에이엔",),
+    "LABOREVE": ("라보레브",),
+    "BOM": ("비오엠",),
+    "OPERA": ("오페라",),
+    "NUGRAY": ("누그레이",),
+    "MAMONDE": ("마몽드",),
+    "DR.JART+": ("닥터자르트",),
+    "KIMJEONGMOON ALOE": ("김정문알로에",),
+    "DROP BE COLORS": ("드롭비컬러즈", "드롭비"),
+    "NARS": ("나스",),
+    "YOUNJAK": ("연작",),
+    "LILYBYRED": ("릴리바이레드",),
+    "NUXE": ("눅스",),
+    "LILYEVE": ("릴리이브",),
+    "ETUDE": ("에뛰드",),
+    "BIOHEAL BOH": ("바이오힐보", "바이오힐"),
+    "CAREZONE": ("케어존",),
+    "DOMINAS": ("도미나스",),
+    "3CE": ("쓰리씨이",),
+    "LAKA": ("라카",),
+    "BLISTEX": ("블리스텍스",),
+    "DECORTE": ("데코르테", "코스메데코르테"),
+    "OIAD": ("오아드",),
+    "UGLY LOVELY": ("어글리러블리",),
+    "GREEN FINGER": ("그린핑거",),
+    "AOU": ("에이오유",),
+    "CANMAKE": ("캔메이크",),
+    "NUSE": ("누즈",),
+    "NUMBUZIN": ("넘버즈인",),
+    "ZEROID": ("제로이드",),
+    "ISOI": ("아이소이",),
+    "KATE": ("케이트",),
+    "THEMEDIDR": ("더메디닥터",),
+    "KAHI": ("가히",),
+    "SHISEIDO": ("시세이도",),
+    "CELIMAX": ("셀리맥스",),
+    "SKINFOOD": ("스킨푸드",),
+    "PERCELL": ("퍼셀",),
+    "MEDIHEAL": ("메디힐",),
+    "BURT'S BEES": ("버츠비",),
+    "MERZY": ("머지",),
+    "ODDTYPE": ("오드타입",),
+}
+
+# 브랜드 칸에 다르게 적힌 같은 브랜드
+_다른_표기: dict[str, str] = {
+    "SHINGMULNARA": "PLANTNARA",
+}
+
+
+def _다듬기(글: str | None) -> str:
+    """글자와 숫자만 남기고 소문자로. "DR.G", "Dr G", "dr.g" 가 같아진다."""
+    return re.sub(r"[^0-9a-z가-힣]", "", (글 or "").casefold())
+
+
+_영문_키: dict[str, str] = {
+    **{_다듬기(브랜드): 브랜드 for 브랜드 in BRANDS},
+    **{_다듬기(다른): 브랜드 for 다른, 브랜드 in _다른_표기.items()},
+}
+_한글_키: dict[str, str] = {
+    _다듬기(이름): 브랜드 for 브랜드, 이름들 in BRANDS.items() for 이름 in 이름들
+}
+# 긴 이름부터 본다. "바이오힐보" 를 "바이오힐" 보다 먼저 맞춘다
+_한글_긴_순 = sorted(_한글_키, key=len, reverse=True)
+
+
+def canonical(brand: str | None) -> str | None:
+    """브랜드 칸의 값이나 한글 이름을 표의 브랜드로. 표에 없으면 None."""
+    키 = _다듬기(brand)
+    return _영문_키.get(키) or _한글_키.get(키)
+
+
+def same(product_brand: str | None, brand: str) -> bool:
+    """상품의 브랜드가 그 브랜드인지. 표에 없는 브랜드끼리는 다듬은 글자로 견준다."""
+    return (canonical(product_brand) or _다듬기(product_brand)) == (canonical(brand) or _다듬기(brand))
+
+
+def label(brand: str) -> str:
+    """화면에 보일 이름. 한글 이름이 없으면 받은 값 그대로."""
+    이름들 = BRANDS.get(canonical(brand) or "")
+    return 이름들[0] if 이름들 else brand
+
+
+def _영문에서(낱말들: list[str]) -> str | None:
+    """이어진 낱말 한 개에서 세 개까지를 붙여 영문 이름 전체와 같은지 본다."""
+    for 길이 in (3, 2, 1):
+        for 시작 in range(len(낱말들) - 길이 + 1):
+            브랜드 = _영문_키.get("".join(낱말들[시작:시작 + 길이]))
+            if 브랜드:
+                return 브랜드
+    return None
+
+
+def find(query: str | None) -> str | None:
+    """질의에서 브랜드를 찾는다. 한글 이름을 먼저 보고, 없으면 영문 이름을 본다."""
+    if not query:
+        return None
+    # 영문 이름은 기호를 낀다("ROM&ND", "DR.G"). 기호를 지우고 붙인 낱말로 본다
+    영문_낱말들 = [
+        _다듬기(낱말) for 낱말 in re.findall(r"[0-9A-Za-z][0-9A-Za-z.&:'+\-]*", query)
+    ]
+    영문 = _영문에서([낱말 for 낱말 in 영문_낱말들 if 낱말])
+
+    한글: str | None = None
+    for 낱말 in re.findall(r"[가-힣]+", query):
+        for 이름 in _한글_긴_순:
+            # 한 글자 이름은 낱말 전체가 같아야 한다. "맥" 이 "맥주" 에서 잡히지 않게
+            if 낱말 == 이름 if len(이름) < 2 else 낱말.startswith(이름):
+                한글 = _한글_키[이름]
+                break
+        if 한글:
+            break
+
+    return 한글 or 영문

@@ -68,7 +68,9 @@ def test_특징의_키는_빼도_되고_나머지_칸은_꼭_적는다():
     스키마 = QUERY_SPEC_SCHEMA
 
     assert "required" not in 스키마["properties"]["features"]
-    assert 스키마["required"] == list(QuerySpec.model_fields)
+    # 브랜드는 모델이 채우지 않는 칸이라 답 양식에 없다
+    assert 스키마["required"] == [키 for 키 in QuerySpec.model_fields if 키 != "brand"]
+    assert "brand" not in 스키마["properties"]
     assert 스키마["$defs"]["Budget"]["required"] == ["max", "total"]
     assert 스키마["$defs"]["BundleStep"]["required"] == ["category", "product_type", "label"]
 

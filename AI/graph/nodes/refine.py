@@ -94,6 +94,8 @@ def _합치기(바탕: QuerySpec, 새: QuerySpec | None) -> QuerySpec:
     값 = 바탕.model_dump()
     if 새.category:
         값["category"] = 새.category
+    if 새.brand:
+        값["brand"] = 새.brand
     값["features"] = {**값["features"], **새.features}
     값["conditions"] = [*값["conditions"], *새.conditions]
     값["exclude_ingredients"] = [*값["exclude_ingredients"], *새.exclude_ingredients]

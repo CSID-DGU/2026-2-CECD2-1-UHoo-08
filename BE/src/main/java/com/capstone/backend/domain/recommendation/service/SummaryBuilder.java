@@ -60,8 +60,9 @@ public final class SummaryBuilder {
     }
 
     /**
-     * @param resultNotice AI 결과의 notice. 조건 수정에서 예산 밖 상품을 함께 실었을 때만 온다.
-     *                     있으면 기준 설명 대신 이 안내를 보여 준다. 결과가 요청한 예산과 다르다는 것이 먼저다
+     * @param resultNotice AI 결과의 notice. 조건 수정에서 예산 밖 상품을 함께 실었거나, 말한 브랜드에 맞는 상품이 없어
+     *                     다른 브랜드에서 찾았을 때만 온다. 있으면 기준 설명 대신 이 안내를 보여 준다.
+     *                     결과가 요청한 조건과 다르다는 것이 먼저다
      */
     public static Summary build(JsonNode query, int totalCount, RecommendationBasis basis,
                                 String userSkinType, JsonNode targetProfile, String resultNotice) {

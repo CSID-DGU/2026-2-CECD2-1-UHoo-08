@@ -70,6 +70,8 @@ class GraphState(TypedDict, total=False):
     # Retrieve 가 조건 수정에서 예산 밖 상품으로 후보를 채웠을 때 쓴다. 채우지 않았으면 None.
     # {budget_max, within: 예산을 지킨 후보 수, filled: 채운 수}. 채운 후보에는 over_budget 이 있다.
     budget_overflow: dict | None
+    # 그 브랜드에 조건에 맞는 상품이 없어 브랜드를 빼고 찾았을 때, 뺀 브랜드
+    brand_fallback: str | None
     # 후보의 상품 정보. Retrieve, Discovery, Alternative, Collaborative 가 채우고
     # (Score 는 빠진 상품만 채운다) 이후 모든 노드가 읽는다. 같은 상품을 노드마다 다시 조회하지 않으려는 것이다.
     # {product_id: {name, brand, category, image_url, price, original_price,
