@@ -12,7 +12,7 @@ import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from google import genai
 
@@ -20,8 +20,7 @@ from config import settings
 from db.supabase_client import get_supabase
 from prompts.gemini_extraction import FEATURE_SCHEMAS
 from prompts.product_types_text import PRODUCT_TYPE_RULE, category_label
-from rules.product_candidate import check_candidate, find_duplicate
-from rules.product_types import CATEGORY_NAMES, CATEGORY_TYPES, product_types
+from rules.product_types import CATEGORY_TYPES
 from services.gemini_search import organize, search_text
 from services.product_image import ensure_product_image, fetch_image, store_image
 
@@ -96,79 +95,6 @@ _정리_규칙 = (
     "정가, 평점, 리뷰 수, 만족도, 주소는 검색한 내용에 있는 값만 쓰고 없으면 null 로 둔다. "
     "판매가를 확인하지 못한 매장은 price_options 에서 뺀다."
 )
-
-
-# ── 종류별로 찾기 (저장하지 않음) ───────────────────────────────────────────
-
-def _feature_rules(category: str) -> Tuple[Dict[str, Tuple[str, ...]], List[str]]:
-    """특징 스키마에서 키마다 쓸 수 있는 값과, 키 목록을 읽는다."""
-    schema = FEATURE_SCHEMAS[category]
-    keys = re.findall(r'"(\w+)":', schema)
-    choices = {
-        key: tuple(values.split(" | "))
-        for key, values in re.findall(r'"(\w+)": "([^"]*)"', schema)
-        if key != "product_type" and " | " in values
-    }
-    return choices, keys
-
-
-def _make_type_search_prompt(
-    category: str, product_type: str, limit: int, exclude: List[Dict[str, Any]]
-) -> str:
-    """한 종류의 판매 상품을 글로 받는 프롬프트."""
-    prompt = (
-        f"올리브영에서 현재 판매 중인 인기 {CATEGORY_NAMES[category]} 가운데 {product_type} 제품 {limit}개를 "
-        f"웹에서 검색해 정리하라. {product_type}이 아닌 제품은 넣지 마라. 브랜드를 고르게 섞어라. "
-        "같은 제품의 용량, 색상, 기획 세트는 하나로 본다. "
-        "제품마다 정확한 제품명, 브랜드, 정가, 올리브영, 쿠팡, 네이버쇼핑 판매가, 평점, 리뷰 수, "
-        "후기에서 반복되는 의견, 주요 성분, 제품 특징을 적어라. 확인하지 못한 값은 확인 못 함이라고 적어라."
-    )
-    if exclude:
-        names = ", ".join(f"{p['brand']} {p['name']}" for p in exclude)
-        prompt += f" 다음 제품은 이미 있으니 빼라: {names}"
-    return prompt
-
-
-def _make_type_rule(category: str, product_type: str, brands: Iterable[str]) -> str:
-    return (
-        f"{_정리_규칙} {product_type} 제품만 넣는다. "
-        '제품마다 "key_ingredient" 를 주요 성분 이름 배열로 적고, 검색한 내용에 없으면 null 로 둔다. '
-        "image_url 은 null 로 둔다. 특징도 검색한 내용에서 알 수 있는 값만 쓰고 모르면 null 로 둔다. "
-        f"아래에 있는 브랜드는 그 표기 그대로 쓴다: {', '.join(sorted(set(brands)))}"
-    )
-
-
-def find_by_type(
-    category: str, product_type: str, limit: int, known: List[Dict[str, Any]]
-) -> Dict[str, Any]:
-    """한 종류의 상품을 찾아 검사한 결과. DB 에 저장하지 않는다.
-
-    known 은 이미 있는 상품들(brand, name, feature_json)이다. 여러 종류를 이어서 찾을 때는
-    앞에서 찾은 상품도 넣어 준다. 돌려주는 dropped 에는 버린 상품과 까닭이 있다.
-    """
-    if product_type not in CATEGORY_TYPES.get(category, ()):
-        raise ValueError(f"{category} 에 없는 종류: {product_type}")
-
-    client = genai.Client(api_key=settings.GEMINI_API_KEY)
-    same_type = [p for p in known if product_type in product_types(p.get("feature_json"), category)]
-    found = search_text(client, _make_type_search_prompt(category, product_type, limit, same_type))
-    rule = _make_type_rule(category, product_type, (p["brand"] for p in known))
-    raws = _parse_response(organize(client, _make_prompt(category, limit), found, rule))
-
-    choices, keys = _feature_rules(category)
-    products: List[Dict[str, Any]] = []
-    dropped: List[Dict[str, Any]] = []
-    for raw in raws:
-        product, reason = check_candidate(raw, category, product_type, choices, keys)
-        if product:
-            duplicate = find_duplicate(product, [*known, *products])
-            if duplicate:
-                product, reason = None, f"이미 있음 ({duplicate['name']})"
-        if product:
-            products.append(product)
-        else:
-            dropped.append({"name": raw.get("name"), "brand": raw.get("brand"), "reason": reason})
-    return {"products": products[:limit], "dropped": dropped}
 
 
 # ── DB 저장 ────────────────────────────────────────────────────────────────
