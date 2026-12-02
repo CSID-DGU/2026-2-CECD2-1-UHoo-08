@@ -3,6 +3,7 @@ package com.capstone.backend.domain.product.service;
 import com.capstone.backend.common.exception.BusinessException;
 import com.capstone.backend.common.exception.ErrorCode;
 import com.capstone.backend.domain.home.enums.HomeRecommendationKind;
+import com.capstone.backend.domain.home.service.HomeCardRefresher;
 import com.capstone.backend.domain.home.service.HomeResultReader;
 import com.capstone.backend.domain.product.dto.request.UserProductCreateRequest;
 import com.capstone.backend.domain.product.dto.request.UserProductUpdateRequest;
@@ -63,6 +64,8 @@ class UserProductServiceTest {
     PhotoRecognitionService photoRecognitionService;
     @Mock
     HomeResultReader homeResultReader;
+    @Mock
+    HomeCardRefresher homeCardRefresher;
     @InjectMocks
     UserProductService service;
 
@@ -728,5 +731,52 @@ class UserProductServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.USER_PRODUCT_NOT_FOUND);
         verify(userProductRepository, never()).delete(any());
+    }
+
+    @Test
+    void 등록하면_환경_카드를_다시_요청한다() {
+        givenProduct();
+        givenNotUsing();
+        givenSave();
+
+        service.create(userId, request().build());
+
+        verify(homeCardRefresher).refreshEnv(userId);
+    }
+
+    @Test
+    void 쓰는_중이_아니게_되면_환경_카드를_다시_요청한다() {
+        givenMine(UsageType.USING);
+
+        service.update(userId, userProductId, UserProductUpdateRequest.builder().status(UserProductStatus.FINISHED).build());
+
+        verify(homeCardRefresher).refreshEnv(userId);
+    }
+
+    @Test
+    void 잔량만_고치면_환경_카드를_요청하지_않는다() {
+        givenMine(UsageType.USING);
+
+        service.update(userId, userProductId, UserProductUpdateRequest.builder().remainingPct(40).build());
+
+        verifyNoInteractions(homeCardRefresher);
+    }
+
+    @Test
+    void 쓰는_중인_제품을_지우면_환경_카드를_다시_요청한다() {
+        given(userProductRepository.findById(userProductId)).willReturn(Optional.of(mine(UsageType.USING)));
+
+        service.delete(userId, userProductId);
+
+        verify(homeCardRefresher).refreshEnv(userId);
+    }
+
+    @Test
+    void 다_쓴_기록을_지우면_환경_카드를_요청하지_않는다() {
+        given(userProductRepository.findById(userProductId)).willReturn(Optional.of(mine(UsageType.USED)));
+
+        service.delete(userId, userProductId);
+
+        verifyNoInteractions(homeCardRefresher);
     }
 }

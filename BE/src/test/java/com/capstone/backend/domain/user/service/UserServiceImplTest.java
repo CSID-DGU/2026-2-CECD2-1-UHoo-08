@@ -7,6 +7,7 @@ import com.capstone.backend.domain.user.dto.request.RegionUpdateRequest;
 import com.capstone.backend.domain.user.dto.response.ProfileUpdateResponse;
 import com.capstone.backend.domain.user.dto.response.RegionResponse;
 import com.capstone.backend.domain.user.dto.response.UserMeResponse;
+import com.capstone.backend.domain.home.service.HomeCardRefresher;
 import com.capstone.backend.domain.pricetracking.repository.PriceTrackingRepository;
 import com.capstone.backend.domain.product.enums.UsageType;
 import com.capstone.backend.domain.product.repository.UserProductRepository;
@@ -45,6 +46,8 @@ class UserServiceImplTest {
     PriceTrackingRepository priceTrackingRepository;
     @Mock
     UserProductRepository userProductRepository;
+    @Mock
+    HomeCardRefresher homeCardRefresher;
     @InjectMocks
     UserServiceImpl userService;
 
@@ -148,5 +151,39 @@ class UserServiceImplTest {
         userService.updateRegion(userId, new RegionUpdateRequest("전남광주", "광주 북구"));
 
         assertThat(user.getRegion()).isEqualTo("전남광주");
+    }
+
+    private void givenUserWithRegion(String region) {
+        User user = User.builder().id(userId).name("하림").provider("KAKAO").region(region).build();
+        given(userRepository.findById(userId)).willReturn(Optional.of(user));
+    }
+
+    @Test
+    void 지역이_바뀌면_환경_카드를_다시_요청한다() {
+        givenUserWithRegion("인천");
+        given(userProductRepository.countByUserIdAndUsageType(userId, UsageType.USING)).willReturn(1L);
+
+        userService.updateRegion(userId, new RegionUpdateRequest("대구", "대구"));
+
+        verify(homeCardRefresher).refreshEnv(userId);
+    }
+
+    @Test
+    void 표시_이름만_바뀌면_환경_카드를_요청하지_않는다() {
+        givenUserWithRegion("대구");
+
+        userService.updateRegion(userId, new RegionUpdateRequest("대구", "대구 집"));
+
+        verifyNoInteractions(homeCardRefresher);
+    }
+
+    @Test
+    void 쓰는_중인_제품이_없으면_지역이_바뀌어도_환경_카드를_요청하지_않는다() {
+        givenUserWithRegion("인천");
+        given(userProductRepository.countByUserIdAndUsageType(userId, UsageType.USING)).willReturn(0L);
+
+        userService.updateRegion(userId, new RegionUpdateRequest("대구", "대구"));
+
+        verifyNoInteractions(homeCardRefresher);
     }
 }

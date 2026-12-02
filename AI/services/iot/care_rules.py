@@ -166,12 +166,12 @@ def _headline(keys: set, region: Optional[str]) -> str:
     """걸린 조건 조합에 맞는 한 줄. 여기도 규칙 테이블이다."""
     uv = keys & {"uv_high", "uv_mid"}
     dry = keys & {"in_dry", "out_dry"}
-    pm = keys & {"pm_bad", "pm_mid"}
+    pm_bad = "pm_bad" in keys
     hot = keys & {"in_hot", "in_warm"}
 
     if uv and dry:
         return "자외선이 강하고 건조합니다."
-    if uv and pm:
+    if uv and pm_bad:
         return "자외선이 강하고 미세먼지가 많습니다."
     if uv:
         return "자외선이 강합니다."
@@ -179,8 +179,11 @@ def _headline(keys: set, region: Optional[str]) -> str:
         return "보관 온도가 높습니다."
     if dry:
         return "공기가 건조합니다."
-    if pm:
+    if pm_bad:
         return "미세먼지가 많습니다."
+    # 보통(PM2.5 16~35)은 나쁜 날로 세지 않으므로 많다고 말하지 않는다.
+    if "pm_mid" in keys:
+        return "미세먼지가 보통입니다."
     return f"{region or '오늘'} 환경을 확인했습니다."
 
 

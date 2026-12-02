@@ -3,6 +3,7 @@ package com.capstone.backend.domain.product.service;
 import com.capstone.backend.common.exception.BusinessException;
 import com.capstone.backend.common.exception.ErrorCode;
 import com.capstone.backend.domain.home.enums.HomeRecommendationKind;
+import com.capstone.backend.domain.home.service.HomeCardRefresher;
 import com.capstone.backend.domain.home.service.HomeResultReader;
 import com.capstone.backend.domain.home.service.RoutineCheckBuilder;
 import com.capstone.backend.domain.product.dto.request.UserProductCreateRequest;
@@ -58,6 +59,7 @@ public class UserProductService {
     private final ProductRepository productRepository;
     private final PhotoRecognitionService photoRecognitionService;
     private final HomeResultReader homeResultReader;
+    private final HomeCardRefresher homeCardRefresher;
 
     /**
      * 쓰는 중인 보유 제품으로 등록한다. 예전에 다 썼거나 버린 행은 되살리지 않고 그대로 둔다.
@@ -93,6 +95,7 @@ public class UserProductService {
                 .build();
 
         UserProduct saved = saveAndFlush(userProduct);
+        homeCardRefresher.refreshEnv(userId);
         return new UserProductCreateResponse(saved.getId(), product.getId(), product.getName(), List.of());
     }
 
@@ -107,6 +110,7 @@ public class UserProductService {
 
     UserProductUpdateResponse update(UUID userId, UUID userProductId, UserProductUpdateRequest request, LocalDate today) {
         UserProduct userProduct = getMine(userId, userProductId);
+        UsageType before = userProduct.getUsageType();
         userProduct.updateInfo(request.getRemainingPct(), request.getOpenedAt(), request.getExpiryDate(),
                 request.getPaoMonths());
 
@@ -129,6 +133,10 @@ public class UserProductService {
         userProduct.touch(OffsetDateTime.now());
 
         UserProduct saved = saveAndFlush(userProduct);
+        // 쓰는 중인 제품이 달라질 때만 카드가 바뀐다
+        if ((before == UsageType.USING) != (saved.getUsageType() == UsageType.USING)) {
+            homeCardRefresher.refreshEnv(userId);
+        }
         return new UserProductUpdateResponse(saved.getId(), UserProductStatus.from(saved.getUsageType()),
                 saved.getRemainingPct());
     }
@@ -141,6 +149,9 @@ public class UserProductService {
     public UserProductDeleteResponse delete(UUID userId, UUID userProductId) {
         UserProduct userProduct = getMine(userId, userProductId);
         userProductRepository.delete(userProduct);
+        if (userProduct.getUsageType() == UsageType.USING) {
+            homeCardRefresher.refreshEnv(userId);
+        }
         return new UserProductDeleteResponse(userProduct.getId());
     }
 
