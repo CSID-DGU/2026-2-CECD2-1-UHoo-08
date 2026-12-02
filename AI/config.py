@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     QWEN_TEXT_MODEL: str = "qwen-plus"
 
     GEMINI_API_KEY: str
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
 
     # 역할별 LLM. services.llm.get_llm(role) 이 읽는다.
     #
