@@ -27,20 +27,48 @@ def _평균_순위(결과: dict, 상품들: set[str], 없음: int) -> float:
     return statistics.mean(순위.get(pid, 없음) for pid in 상품들)
 
 
-def cheaper_rank_up(기대: bool, 기본: dict, 바뀐: dict) -> Judgement:
-    """기본 결과에서 가격이 중앙값 이하인 상품의 평균 순위가 피드백 뒤 오른다."""
+def _저렴한_평균_순위(기본: dict, 바뀐: dict) -> tuple[float, float, int] | None:
+    """기본 결과에서 가격이 중앙값 이하인 상품의 (피드백 전 평균 순위, 뒤 평균 순위, 상품 수)."""
     가격 = {카드["productId"]: 카드["price"] for 카드 in _카드들(기본) if 카드.get("price")}
     if len(가격) < 2:
-        return False, "기본 결과에 가격이 있는 카드가 2개보다 적다"
+        return None
     중앙값 = statistics.median(가격.values())
     싼 = {pid for pid, p in 가격.items() if p <= 중앙값}
     # 빠진 상품은 두 결과 중 긴 쪽의 마지막 다음 순위로 둔다. 결과마다 따로 두면 결과가
     # 짧아졌을 때 빠진 상품이 오히려 오른 것으로 보인다. 빠진 것도 내려간 것이다.
     없음 = max(len(_카드들(기본)), len(_카드들(바뀐))) + 1
-    전, 후 = _평균_순위(기본, 싼, 없음), _평균_순위(바뀐, 싼, 없음)
+    return _평균_순위(기본, 싼, 없음), _평균_순위(바뀐, 싼, 없음), len(싼)
+
+
+_카드_부족 = "기본 결과에 가격이 있는 카드가 2개보다 적다"
+
+
+def cheaper_rank_up(기대: bool, 기본: dict, 바뀐: dict) -> Judgement:
+    """기본 결과에서 가격이 중앙값 이하인 상품의 평균 순위가 피드백 뒤 오른다."""
+    잰 = _저렴한_평균_순위(기본, 바뀐)
+    if 잰 is None:
+        return False, _카드_부족
+    전, 후, 수 = 잰
     올랐다 = 후 < 전
-    설명 = f"저렴한 상품 {len(싼)}개의 평균 순위 {전:.2f} → {후:.2f}"
+    설명 = f"저렴한 상품 {수}개의 평균 순위 {전:.2f} → {후:.2f}"
     return (올랐다 == 기대, "" if 올랐다 == 기대 else 설명)
+
+
+def cheaper_rank_gain(기대: float, 기본: dict, 바뀐: dict) -> Judgement:
+    """저렴한 상품의 평균 순위가 기대한 계단 수 이상 오른다.
+
+    cheaper_rank_up 은 방향만 본다. 조금이라도 오르면 통과라, 화면에서 알아보기 어려운
+    변화도 통과한다. 여러 번 남긴 피드백이 눈에 보이는 만큼 움직이는지는 이것으로 잰다.
+    """
+    잰 = _저렴한_평균_순위(기본, 바뀐)
+    if 잰 is None:
+        return False, _카드_부족
+    전, 후, 수 = 잰
+    오른_폭 = 전 - 후
+    # 평균은 소수라 0.8 이 0.7999 로 계산될 수 있다
+    맞음 = 오른_폭 + 1e-9 >= 기대
+    설명 = f"저렴한 상품 {수}개의 평균 순위 {전:.2f} → {후:.2f}, 오른 폭 {오른_폭:.2f} (기대 {기대} 이상)"
+    return (맞음, "" if 맞음 else 설명)
 
 
 def revert_restores(기대: bool, 기본: dict, 바뀐: dict) -> Judgement:
@@ -53,6 +81,7 @@ def revert_restores(기대: bool, 기본: dict, 바뀐: dict) -> Judgement:
 
 CHECKS: dict[str, Callable[[Any, dict, dict], Judgement]] = {
     "cheaper_rank_up": cheaper_rank_up,
+    "cheaper_rank_gain": cheaper_rank_gain,
     "revert_restores": revert_restores,
 }
 PROPERTY_KEYS: frozenset[str] = frozenset(CHECKS)
