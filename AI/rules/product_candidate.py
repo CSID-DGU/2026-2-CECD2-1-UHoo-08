@@ -1,0 +1,153 @@
+"""크롤러가 찾은 상품을 상품 마스터에 넣어도 되는지 본다.
+
+    중복    용량, 기획 세트, 브랜드 표기만 다른 상품은 같은 상품으로 본다
+    값      찾는 종류가 아니거나 정가, 판매가를 모르면 버린다. 범위를 벗어난 값은 비운다
+
+DB, LLM 없이 받은 값만으로 판단한다.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any, Iterable
+
+from rules.product_types import product_types
+
+_최소_가격, _최대_가격 = 1_000, 500_000
+# 정가와 이 배수 밖으로 벌어진 판매가는 다른 구성(세트, 샘플)의 가격으로 본다
+_판매가_하한, _판매가_상한 = 0.3, 1.5
+_피부타입 = ("건성", "지성", "복합", "민감")
+
+_괄호 = re.compile(r"\[[^\]]*\]|\([^)]*\)")
+_구성_표기 = re.compile(
+    r"spf\s*\d+\+?|pa\++"
+    r"|\d+(\.\d+)?\s*(ml|g|매|개입|입|종|ea|colors?)(?![a-z가-힣])"
+    r"|\d+\s*\+\s*\d+"
+    r"|(?<![가-힣])(단품|본품|리필|더블|트리플|기획|세트|한정|증정)(?![가-힣])",
+    re.IGNORECASE,
+)
+
+
+def _남기기(글: str) -> str:
+    return re.sub(r"[^0-9a-z가-힣]", "", 글.casefold())
+
+
+def _이름_열쇠들(이름: str) -> tuple[str, str]:
+    """이름 전체의 열쇠와, 첫 단어를 뺀 열쇠. 상품명 앞에 브랜드를 붙이기도 하고 빼기도 한다."""
+    글 = _구성_표기.sub(" ", _괄호.sub(" ", 이름))
+    단어들 = 글.split()
+    return _남기기("".join(단어들)), _남기기("".join(단어들[1:]))
+
+
+def same_product(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """브랜드가 같고, 구성 표기와 앞에 붙은 브랜드를 뺀 이름이 같은지."""
+    if _남기기(a.get("brand") or "") != _남기기(b.get("brand") or ""):
+        return False
+    a_전체, a_뺀 = _이름_열쇠들(a.get("name") or "")
+    b_전체, b_뺀 = _이름_열쇠들(b.get("name") or "")
+    if not a_전체 or not b_전체:
+        return False
+    return a_전체 == b_전체 or a_뺀 == b_전체 or a_전체 == b_뺀
+
+
+def find_duplicate(candidate: dict[str, Any], known: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
+    """이미 있는 상품 가운데 같은 상품. 없으면 None."""
+    return next((상품 for 상품 in known if same_product(candidate, 상품)), None)
+
+
+def _수(값: Any, 최소: float, 최대: float) -> float | int | None:
+    if isinstance(값, bool) or not isinstance(값, (int, float)):
+        return None
+    return 값 if 최소 <= 값 <= 최대 else None
+
+
+def _가격(값: Any) -> int | None:
+    수 = _수(값, _최소_가격, _최대_가격)
+    return int(수) if 수 is not None else None
+
+
+def _판매처(옵션들: Any, 정가: int) -> list[dict[str, Any]]:
+    남은 = []
+    for 옵션 in 옵션들 if isinstance(옵션들, list) else []:
+        if not isinstance(옵션, dict) or not 옵션.get("platform"):
+            continue
+        가격 = _가격(옵션.get("final_price") or 옵션.get("price"))
+        if 가격 and 정가 * _판매가_하한 <= 가격 <= 정가 * _판매가_상한:
+            남은.append({**옵션, "final_price": 가격})
+    return 남은
+
+
+def _만족도(값: Any) -> dict[str, Any] | None:
+    if not isinstance(값, dict) or 값.get("skinType") not in _피부타입:
+        return None
+    퍼센트 = _수(값.get("satisfactionPercent"), 0, 100)
+    return {"skinType": 값["skinType"], "satisfactionPercent": 퍼센트} if 퍼센트 is not None else None
+
+
+def _목록(값: Any) -> list[str] | None:
+    if not isinstance(값, list):
+        return None
+    이름들 = [하나.strip() for 하나 in 값 if isinstance(하나, str) and 하나.strip()]
+    return list(dict.fromkeys(이름들)) or None
+
+
+def _특징(특징: dict[str, Any], 허용값: dict[str, tuple[str, ...]], 키들: Iterable[str]) -> dict[str, Any]:
+    """스키마에 있는 키만 남긴다. 허용값이 정해진 키에 다른 값이 오면 뺀다."""
+    결과 = {}
+    for 키 in 키들:
+        값 = 특징.get(키)
+        if isinstance(값, list):
+            값 = _목록(값)
+        if 값 is None or (키 in 허용값 and 값 not in 허용값[키]):
+            continue
+        결과[키] = 값
+    return 결과
+
+
+def check_candidate(
+    raw: dict[str, Any],
+    category: str,
+    product_type: str,
+    choices: dict[str, tuple[str, ...]],
+    keys: Iterable[str],
+) -> tuple[dict[str, Any] | None, str | None]:
+    """(다듬은 상품, None) 또는 (None, 버린 까닭).
+
+    choices 는 특징 키마다 쓸 수 있는 값, keys 는 그 카테고리의 특징 키다.
+    """
+    이름, 브랜드 = (raw.get(키) for 키 in ("name", "brand"))
+    if not all(isinstance(값, str) and 값.strip() for 값 in (이름, 브랜드)):
+        return None, "이름이나 브랜드 없음"
+    특징 = raw.get("feature_json")
+    if not isinstance(특징, dict):
+        return None, "특징 없음"
+    종류들 = product_types(특징, category)
+    if product_type not in 종류들:
+        return None, f"찾는 종류가 아님 ({', '.join(종류들) or '종류 모름'})"
+    정가 = _가격(raw.get("original_price"))
+    if 정가 is None:
+        return None, "정가를 확인하지 못함"
+    # 판매가를 숫자로 읽는 화면이 있어, 하나도 모르면 넣지 않는다
+    판매처 = _판매처(raw.get("price_options"), 정가)
+    if not 판매처:
+        return None, "판매가를 확인하지 못함"
+
+    다듬은_특징 = _특징(특징, choices, [키 for 키 in keys if 키 != "product_type"])
+    다듬은_특징["product_type"] = 종류들[0] if len(종류들) == 1 else 종류들
+    성분 = _목록(raw.get("key_ingredient")) or _목록(특징.get("key_ingredient"))
+    if 성분:
+        다듬은_특징["key_ingredient"] = 성분
+    리뷰_수 = _수(raw.get("review_count"), 0, 10_000_000)
+    요약 = raw.get("review_summary")
+    return {
+        "name": 이름.strip(),
+        "brand": 브랜드.strip().upper(),
+        "category": category,
+        "original_price": 정가,
+        "price_options": 판매처,
+        "average_score": _수(raw.get("average_score"), 0.1, 5),
+        "review_count": int(리뷰_수) if 리뷰_수 is not None else None,
+        "review_summary": 요약.strip() if isinstance(요약, str) and 요약.strip() else None,
+        "skin_type_satisfaction": _만족도(raw.get("skin_type_satisfaction")),
+        "image_url": raw.get("image_url"),
+        "feature_json": 다듬은_특징,
+    }, None
