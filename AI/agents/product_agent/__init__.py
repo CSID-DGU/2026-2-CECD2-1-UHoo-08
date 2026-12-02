@@ -1,6 +1,12 @@
+from typing import Callable, Optional
+
 from models.extracted_product import ExtractedProduct
 from models.product_response import ProductResponse
 from agents.product_agent.gemini_enricher import enrich_product
+
+
+def _바로(함수: Callable, *인자) -> None:
+    함수(*인자)
 
 
 def _embed_and_save(product_id: str, category: str, feature_json: dict) -> None:
@@ -36,11 +42,13 @@ except ImportError:
     _REPO_AVAILABLE = False
 
 
-def run(product: ExtractedProduct) -> ProductResponse:
+def run(product: ExtractedProduct, later: Optional[Callable] = None) -> ProductResponse:
     """
     1. product_repository로 DB 조회 (name + brand)
     2. stale(6h 초과)이거나 신규이면 Gemini로 가격·리뷰 보강
     3. ProductResponse 반환
+
+    임베딩은 응답에 쓰지 않는다. later 를 주면 later(함수, *인자) 로 넘겨 뒤로 미룬다.
     """
     db_product = None
     needs_enrich = True
@@ -58,11 +66,11 @@ def run(product: ExtractedProduct) -> ProductResponse:
         enriched = enrich_product(product)
         if _REPO_AVAILABLE:
             if db_product:
-                save_enriched(db_product["product_id"], enriched)
+                save_enriched(db_product["product_id"], enriched, later)
                 category_val = (product.category or {}).get("main") if isinstance(product.category, dict) else product.category
                 feature_json = enriched.get("product_features")
                 if feature_json and category_val:
-                    _embed_and_save(db_product["product_id"], category_val, feature_json)
+                    (later or _바로)(_embed_and_save, db_product["product_id"], category_val, feature_json)
             else:
                 category_val = (product.category or {}).get("main") if isinstance(product.category, dict) else product.category
                 original_price = (enriched.get("price_data") or {}).get("original_price")
@@ -84,10 +92,10 @@ def run(product: ExtractedProduct) -> ProductResponse:
                 except Exception as e:
                     print(f"[product_agent] 이미지 확보 실패 {new_id}: {e}")
                 db_product = {"product_id": new_id}
-                save_enriched(new_id, enriched)
+                save_enriched(new_id, enriched, later)
                 feature_json = enriched.get("product_features")
                 if feature_json and category_val:
-                    _embed_and_save(new_id, category_val, feature_json)
+                    (later or _바로)(_embed_and_save, new_id, category_val, feature_json)
 
     # 가격·리뷰·성분 결정: DB 캐시 우선, 없으면 Gemini 결과
     if db_product and not needs_enrich:

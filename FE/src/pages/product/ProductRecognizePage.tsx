@@ -1,6 +1,7 @@
-﻿import { useLocation, useNavigate } from "react-router-dom";
+﻿import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Package } from "lucide-react";
-import { type RecognizeResult } from "../../api/productApi";
+import { getProductDetail, type RecognizeResult } from "../../api/productApi";
 import { PageHeader } from "../../components/common/PageHeader";
 import AppLayout from "../../layouts/AppLayout";
 
@@ -13,6 +14,34 @@ export function ProductRecognizePage() {
 
   const result = state?.result;
   const toDetail = state?.next === "detail";
+
+  const productId = result?.productId ?? null;
+  const givenImageUrl = result?.imageUrl ?? null;
+  const [detailImage, setDetailImage] = useState<{
+    productId: string;
+    url: string | null;
+  } | null>(null);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  // 인식 응답에는 이미지가 없어서 제품 상세에서 가져온다.
+  // 못 가져와도 확인은 할 수 있어야 하므로 오류는 띄우지 않고 아이콘을 둔다.
+  useEffect(() => {
+    if (!productId || givenImageUrl) return;
+    let ignore = false;
+    getProductDetail(productId)
+      .then((res) => {
+        if (!ignore) setDetailImage({ productId, url: res.data.imageUrl });
+      })
+      .catch(() => {});
+    return () => {
+      ignore = true;
+    };
+  }, [productId, givenImageUrl]);
+
+  const foundUrl =
+    givenImageUrl ||
+    (detailImage?.productId === productId ? detailImage?.url : null);
+  const imageUrl = foundUrl && foundUrl !== failedUrl ? foundUrl : null;
 
   function handleConfirm() {
     if (!result?.productId) return;
@@ -42,11 +71,12 @@ export function ProductRecognizePage() {
         {result ? (
           <div className="mt-6 overflow-hidden rounded-2xl border border-gray-200 bg-white">
             <div className="flex h-[180px] items-center justify-center bg-primary-50">
-              {result.imageUrl ? (
+              {imageUrl ? (
                 <img
-                  src={result.imageUrl}
+                  src={imageUrl}
                   alt={result.name}
                   className="h-full w-full object-contain"
+                  onError={() => setFailedUrl(imageUrl)}
                 />
               ) : (
                 <Package aria-hidden="true" className="h-12 w-12 text-primary-300" strokeWidth={1.5} />

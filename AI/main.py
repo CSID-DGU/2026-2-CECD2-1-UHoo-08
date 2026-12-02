@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 
 from fastapi import FastAPI
@@ -20,6 +21,19 @@ if settings.LANGSMITH_API_KEY:
     os.environ["LANGCHAIN_API_KEY"] = settings.LANGSMITH_API_KEY
     os.environ["LANGCHAIN_PROJECT"] = settings.LANGSMITH_PROJECT
 
+logger = logging.getLogger(__name__)
+
+
+def _warm_embedding() -> None:
+    """임베딩 모델을 미리 불러온다. 실패해도 앱은 뜨고, 처음 쓸 때 다시 불러온다."""
+    try:
+        from services.embedding_service import warmup
+
+        warmup()
+    except Exception:
+        logger.exception("임베딩 모델을 미리 불러오지 못했다")
+
+
 app = FastAPI(title="Cosmetic AI Service")
 
 app.add_middleware(
@@ -40,9 +54,8 @@ app.include_router(v2_router, prefix="/internal")
 
 @app.on_event("startup")
 async def startup_event():
-    # bge-m3 사전 로드 — embedding_service 완성 후 아래 주석 해제
-    # from services.embedding_service import warmup
-    # await warmup()
+    # 모델 로딩이 끝나기를 기다리지 않는다. 그동안에도 다른 요청을 받아야 한다.
+    app.state.embedding_warmup = asyncio.create_task(asyncio.to_thread(_warm_embedding))
 
     # 인플루언서 게시물 수집. 오늘 안 모으면 오늘 것은 영영 없어서 앱과 같이 뜬다.
     app.state.influencer_schedule = asyncio.create_task(run_schedule())
