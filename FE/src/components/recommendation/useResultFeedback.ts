@@ -33,6 +33,7 @@ export function useResultFeedback(
         productId: target.item.productId,
         vote: value.liked ? "UP" : "DOWN",
         reasonTags: value.liked || !value.reasons.length ? undefined : value.reasons,
+        comment: value.liked || !value.comment ? undefined : value.comment,
       });
       setSent((previous) => ({ ...previous, [target.item.productId]: true }));
       setTarget(null);
