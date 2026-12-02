@@ -177,7 +177,7 @@ export function RecommendationResultPage() {
                 products={(evaluation.alternatives ?? []).map((p) => ({
                   productId: p.productId, name: p.name, brand: p.brand, price: p.price,
                   imageUrl: p.imageUrl ?? null,
-                  tag: p.similarity != null ? `유사도 ${Math.round(p.similarity * 100)}%` : null,
+                  tag: p.similarity != null ? `유사도 ${Math.round(p.similarity)}%` : null,
                 }))}
                 onOpen={(p) => navigate(`/product/${p.productId}`)}
               />

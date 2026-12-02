@@ -3,7 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { Camera, ChevronLeft, ScanText, Search } from "lucide-react";
 import { OpenedDateInput } from "../../components/my/OpenedDateInput";
 import { toOpenedAt } from "../../components/my/openedDate";
-import { searchProducts, type ProductSearchItem } from "../../api/productApi";
+import { recognizeProduct, searchProducts, type ProductSearchItem } from "../../api/productApi";
+import { fileToBase64 } from "../../lib/fileToBase64";
+import { withDeadline } from "../../lib/searchAnalysis";
 import {
   createUserProduct,
   recognizeExpiry,
@@ -21,6 +23,9 @@ import {
 import { apiErrorCode } from "../../api/recommendationQueryApi";
 import { getMyProfile } from "../../api/userApi";
 import AppLayout from "../../layouts/AppLayout";
+
+/** 제품 인식을 기다리는 최대 시간. 검색의 사진 찾기와 같다 */
+const RECOGNIZE_TIMEOUT_MS = 35_000;
 
 /** 남은 양. 처음 등록할 때는 대부분 새 제품이라 100을 기본으로 둔다. */
 const REMAINING = [
@@ -92,11 +97,34 @@ export function MyProductRegisterPage() {
       setRecognition(data);
     } catch (error) {
       setRecognition(null);
-      setFailed(
-        apiErrorCode(error) === "VALIDATION_ERROR"
-          ? "사진을 읽지 못했어요. jpg, png, heic, webp 사진(10MB 이하)으로 다시 찍어주세요."
-          : "사진에서 제품을 찾지 못했어요. 다시 찍거나 이름으로 검색해 주세요.",
-      );
+      // 등록용 인식(/user-products/recognitions)이 실패하면 검색의 사진 찾기와 같은
+      // 제품 인식(/products/recognize)으로 다시 찾는다. 이 경로로 고른 제품은 인식 ID 가
+      // 없어 직접 고른 것(MANUAL)으로 등록하고, 뒷면 기한 읽기는 건너뛴다.
+      try {
+        const { data: found } = await withDeadline(
+          recognizeProduct("IMAGE", await fileToBase64(file)),
+          RECOGNIZE_TIMEOUT_MS,
+        );
+        if (found?.productId) {
+          pickFromSearch({
+            id: found.productId,
+            name: found.name,
+            brand: found.brand,
+            category: "",
+            imageUrl: found.imageUrl ?? null,
+          });
+          return;
+        }
+        setFailed("사진에서 제품을 찾지 못했어요. 제품 이름이 잘 보이게 다시 찍거나 이름으로 검색해 주세요.");
+      } catch (fallbackError) {
+        setFailed(
+          apiErrorCode(error) === "VALIDATION_ERROR" || apiErrorCode(fallbackError) === "VALIDATION_ERROR"
+            ? "사진을 읽지 못했어요. jpg, png, heic, webp 사진(10MB 이하)으로 다시 찍어주세요."
+            : fallbackError instanceof Error && fallbackError.message === "TIMEOUT"
+              ? "인식이 오래 걸려 멈췄어요. 잠시 후 다시 시도하거나 이름으로 검색해 주세요."
+              : "인식 서버에 문제가 생겼어요. 잠시 후 다시 시도하거나 이름으로 검색해 주세요.",
+        );
+      }
     } finally {
       setRecognizing(null);
     }

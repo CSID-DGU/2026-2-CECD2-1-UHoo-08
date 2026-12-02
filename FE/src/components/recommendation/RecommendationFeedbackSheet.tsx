@@ -5,7 +5,11 @@ import { ProductThumbnail } from "../common/ProductThumbnail";
 import { PrimaryButton } from "../common/PrimaryButton";
 import { BottomSheet } from "../common/BottomSheet";
 
-export type FeedbackValue = { liked: boolean; reasons: FeedbackReason[] };
+/** comment 는 별로예요일 때 직접 쓴 이유. 비었으면 빈 문자열 */
+export type FeedbackValue = { liked: boolean; reasons: FeedbackReason[]; comment: string };
+
+/** BE 가 받는 직접 쓴 이유의 최대 길이 */
+const COMMENT_MAX = 300;
 
 /** 피드백 대상 제품. 추천 결과 카드에서 필요한 것만 받는다. */
 export interface FeedbackProduct {
@@ -41,6 +45,7 @@ export function RecommendationFeedbackSheet({
 }) {
   const [liked, setLiked] = useState(initialLiked);
   const [reasons, setReasons] = useState<FeedbackReason[]>([]);
+  const [comment, setComment] = useState("");
 
   return (
     <BottomSheet label="추천 피드백" onClose={onClose}>
@@ -101,6 +106,7 @@ export function RecommendationFeedbackSheet({
                 onClick={() => {
                   setLiked(value);
                   setReasons([]);
+                  setComment("");
                 }}
                 className={`flex items-center justify-center gap-2 rounded-xl border py-3 text-caption ${liked === value ? "border-primary-300 bg-primary-50 text-primary-500" : "border-gray-100 text-gray-300"}`}
               >
@@ -135,6 +141,20 @@ export function RecommendationFeedbackSheet({
                 </button>
               ))}
             </div>
+            <label className="mt-3 block">
+              <span className="sr-only">다른 이유 직접 쓰기</span>
+              <textarea
+                value={comment}
+                onChange={(event) => setComment(event.target.value.slice(0, COMMENT_MAX))}
+                maxLength={COMMENT_MAX}
+                rows={2}
+                placeholder="다른 이유가 있다면 적어주세요 (선택)"
+                className="w-full resize-none rounded-lg border border-gray-100 px-3 py-2 text-[12px] leading-5 text-gray-500 outline-none placeholder:text-gray-300 focus:border-primary-300"
+              />
+              <span className="block text-right text-[10px] tabular-nums text-gray-300">
+                {comment.length}/{COMMENT_MAX}
+              </span>
+            </label>
           </fieldset>
         )}
         <div className="mt-4 rounded-xl border border-primary-100 bg-primary-50 p-3">
@@ -158,7 +178,9 @@ export function RecommendationFeedbackSheet({
         <PrimaryButton
           className="mt-4 disabled:opacity-50"
           disabled={submitting}
-          onClick={() => onSubmit({ liked, reasons: liked ? [] : reasons })}
+          onClick={() =>
+            onSubmit({ liked, reasons: liked ? [] : reasons, comment: liked ? "" : comment.trim() })
+          }
         >
           {submitting ? "보내는 중" : "보내기"}
         </PrimaryButton>
