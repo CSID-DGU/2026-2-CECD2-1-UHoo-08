@@ -13,9 +13,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.UUID;
 
 /**
- * 보유 제품이 바뀌면 하루 배치를 기다리지 않고 환경 카드를 다시 만들도록 AI 에 요청한다.
+ * 보유 제품이나 지역이 바뀌면 하루 배치를 기다리지 않고 환경 카드를 다시 만들도록 AI 에 요청한다.
  *
- * AI 가 바뀐 보유 제품을 읽도록 커밋된 뒤에 요청한다. 요청이 실패해도 보유 제품 변경은 그대로 성공하고,
+ * AI 가 바뀐 값을 읽도록 커밋된 뒤에 요청한다. 요청이 실패해도 보유 제품, 지역 변경은 그대로 성공하고,
  * 카드는 다음 배치에서 갱신된다.
  */
 @Slf4j

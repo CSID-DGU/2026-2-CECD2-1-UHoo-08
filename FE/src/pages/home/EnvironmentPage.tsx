@@ -40,7 +40,7 @@ export function EnvironmentPage() {
       .then(value => { if (active) setData(value); })
       .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [attempt]);
+  }, [attempt, regionVersion]);
 
   useEffect(() => {
     let active = true;
@@ -152,6 +152,10 @@ export function EnvironmentPage() {
       onClose={() => setRegionOpen(false)}
       onSaved={() => {
         setRegionOpen(false);
+        // 이전 지역의 값이 새 지역 값처럼 남지 않게 비우고 다시 받는다.
+        setData(null);
+        setFailed(false);
+        setSummary(null);
         setSummaryState("loading");
         setDaily({});
         setDailyFailed({});

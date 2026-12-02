@@ -3,6 +3,7 @@ package com.capstone.backend.domain.user.service;
 import com.capstone.backend.common.exception.BusinessException;
 import com.capstone.backend.common.exception.ErrorCode;
 import com.capstone.backend.common.storage.StorageService;
+import com.capstone.backend.domain.home.service.HomeCardRefresher;
 import com.capstone.backend.domain.pricetracking.repository.PriceTrackingRepository;
 import com.capstone.backend.domain.product.enums.UsageType;
 import com.capstone.backend.domain.product.repository.UserProductRepository;
@@ -33,6 +34,7 @@ public class UserServiceImpl implements UserService {
     private final PriceTrackingRepository priceTrackingRepository;
     private final UserProductRepository userProductRepository;
     private final StorageService storageService;
+    private final HomeCardRefresher homeCardRefresher;
 
     private static final String PROFILE_IMAGE_BUCKET = "profile_image";
     private static final long PROFILE_IMAGE_MAX_SIZE = 5L * 1024 * 1024;
@@ -95,7 +97,12 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.VALIDATION_ERROR));
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+        boolean regionChanged = !region.regionName().equals(user.getRegion());
         user.updateRegion(region.regionName(), request.getRegionName().strip());
+        // 환경 카드는 쓰는 중인 제품이 있는 사용자만 만든다. 표시 이름만 바뀌면 카드는 그대로다
+        if (regionChanged && userProductRepository.countByUserIdAndUsageType(userId, UsageType.USING) > 0) {
+            homeCardRefresher.refreshEnv(userId);
+        }
         return RegionResponse.from(user);
     }
 }
