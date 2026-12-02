@@ -15,13 +15,13 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from google import genai
-from google.genai import types
 
 from config import settings
 from db.supabase_client import get_supabase
 from prompts.gemini_extraction import FEATURE_SCHEMAS
 from prompts.product_types_text import PRODUCT_TYPE_RULE, category_label
 from rules.product_types import CATEGORY_TYPES
+from services.gemini_search import organize, search_text
 from services.product_image import ensure_product_image, fetch_image, store_image
 
 # ── 카테고리 메타 ──────────────────────────────────────────────────────────
@@ -78,6 +78,22 @@ def _make_prompt(category: str, limit: int) -> str:
 - brand는 영문 대문자 공식 브랜드명
 - 모든 가격은 숫자만 (원 기호 제외)
 """
+
+
+def _make_search_prompt(category: str, limit: int) -> str:
+    """판매 상품을 글로 받는 프롬프트. JSON 을 요구하지 않아야 모델이 웹을 검색한다."""
+    label = _CATEGORY_LABEL[category]
+    return (
+        f"올리브영에서 현재 판매 중인 인기 {label} 제품 {limit}개를 웹에서 검색해 정리하라. "
+        "제품마다 정확한 제품명, 브랜드, 정가, 올리브영, 쿠팡, 네이버쇼핑 판매가, 평점, 리뷰 수, "
+        "후기에서 반복되는 의견, 제품 특징을 적어라. 확인하지 못한 값은 확인 못 함이라고 적어라."
+    )
+
+
+_정리_규칙 = (
+    "검색한 내용에 있는 제품만 넣는다. 개수가 모자라도 채우지 않는다. "
+    "가격, 평점, 리뷰 수, 만족도, 주소는 검색한 내용에 있는 값만 쓰고 없으면 null 로 둔다."
+)
 
 
 # ── DB 저장 ────────────────────────────────────────────────────────────────
@@ -199,16 +215,8 @@ def crawl_and_seed(category: str, limit: int = 10) -> Dict[str, Any]:
     # TODO(llm): 웹 검색 그라운딩을 쓰는 호출이라 services.llm 의 채팅 래퍼에
     #            맞지 않는다. 이런 호출을 따로 묶을 때 같이 정리한다.
     client = genai.Client(api_key=settings.GEMINI_API_KEY)
-    response = client.models.generate_content(
-        model=settings.GEMINI_MODEL,
-        contents=_make_prompt(category, limit),
-        config=types.GenerateContentConfig(
-            tools=[types.Tool(google_search=types.GoogleSearch())],
-            temperature=0,
-        ),
-    )
-
-    products = _parse_response(response.text or "")
+    found = search_text(client, _make_search_prompt(category, limit))
+    products = _parse_response(organize(client, _make_prompt(category, limit), found, _정리_규칙))
 
     def _process(p: Dict[str, Any]) -> Dict[str, Any]:
         feature_json = p.get("feature_json")
