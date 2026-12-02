@@ -21,9 +21,9 @@ def _결과(*항목들):
     }]}
 
 
-def _피드백(id=1, vote="DOWN", reason_tags=(), job_id="j1", product_id="p1"):
+def _피드백(id=1, vote="DOWN", reason_tags=(), job_id="j1", product_id="p1", comment=None):
     return {"id": id, "job_id": job_id, "product_id": product_id,
-            "vote": vote, "reason_tags": list(reason_tags)}
+            "vote": vote, "reason_tags": list(reason_tags), "comment": comment}
 
 
 class 가짜저장소:
@@ -48,7 +48,7 @@ class 가짜저장소:
     async def mark_feedback_applied(self, feedback, now):
         self._실패_확인("mark", feedback["id"])
         지금_값 = self.피드백[feedback["id"]]
-        if (지금_값["vote"], 지금_값["reason_tags"]) == (feedback["vote"], feedback["reason_tags"]):
+        if all(지금_값[칸] == feedback[칸] for 칸 in ("vote", "reason_tags", "comment")):
             self.반영됨.add(feedback["id"])
 
     async def retire_feedback_changes(self, user_id, feedback_id, now):
@@ -332,3 +332,76 @@ async def test_경로의_배경_작업은_실패해도_올리지_않는다(monke
 
     monkeypatch.setattr(feedback.preference_apply, "apply_feedback", 터짐)
     await feedback._반영("u1")
+
+
+@pytest.fixture
+def 글_읽기(monkeypatch):
+    """글을 읽은 결과를 정해 둔다. 읽은 글을 모아 돌려준다."""
+    def 세우기(*이유들):
+        읽은_글 = []
+
+        async def 읽기(comment, allowed):
+            읽은_글.append(comment)
+            return [이유 for 이유 in allowed if 이유 in 이유들] if comment else []
+
+        monkeypatch.setattr(preference_apply.feedback_reader, "read_reasons", 읽기)
+        return 읽은_글
+
+    return 세우기
+
+
+@pytest.mark.asyncio
+async def test_직접_쓴_글의_이유를_고른_이유처럼_반영한다(저장소, 글_읽기):
+    글_읽기("TOO_EXPENSIVE")
+    가짜 = 저장소(피드백=[_피드백(comment="학생이 사기엔 부담돼요")])
+    await preference_apply.apply_feedback("u1", 지금)
+    assert 가짜.변경[0]["deltas"] == {"budget_fit": 0.05, "value_signal": 0.05}
+    assert 가짜.변경[0]["text"] == "'직접 쓴 이유' 피드백으로 가격 비중 ↑"
+    assert 가짜.반영됨 == {1}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("글의_이유, 변화량, 문장", [
+    (["BAD_REVIEWS"], {"budget_fit": 0.05, "value_signal": 0.05, "review": 0.05},
+     "'너무 비싸요', '직접 쓴 이유' 피드백으로 가격, 후기 비중 ↑"),
+    # 고른 이유를 글로 다시 적어도 두 번 세지 않는다
+    (["TOO_EXPENSIVE"], {"budget_fit": 0.05, "value_signal": 0.05},
+     "'너무 비싸요' 피드백으로 가격 비중 ↑"),
+    ([], {"budget_fit": 0.05, "value_signal": 0.05}, "'너무 비싸요' 피드백으로 가격 비중 ↑"),
+])
+async def test_고른_이유와_글의_이유를_한_건으로_합친다(저장소, 글_읽기, 글의_이유, 변화량, 문장):
+    글_읽기(*글의_이유)
+    가짜 = 저장소(피드백=[_피드백(reason_tags=["TOO_EXPENSIVE"], comment="글")])
+    await preference_apply.apply_feedback("u1", 지금)
+    assert [(변경["deltas"], 변경["text"]) for 변경 in 가짜.변경] == [(변화량, 문장)]
+
+
+@pytest.mark.asyncio
+async def test_글에서_읽은_이유가_없으면_이유_없는_별로예요로_본다(저장소, 글_읽기):
+    글_읽기()
+    가짜 = 저장소(피드백=[_피드백(comment="향이 싫어요")],
+                결과=_결과(("review", 90), ("budget_fit", 40)))
+    await preference_apply.apply_feedback("u1", 지금)
+    assert 가짜.변경[0]["deltas"] == {"review": -0.025}
+
+
+@pytest.mark.asyncio
+async def test_좋아요는_글을_읽지_않는다(저장소, 글_읽기):
+    읽은_글 = 글_읽기("TOO_EXPENSIVE")
+    저장소(피드백=[_피드백(vote="UP", comment="글")])
+    await preference_apply.apply_feedback("u1", 지금)
+    assert 읽은_글 == []
+
+
+@pytest.mark.asyncio
+async def test_처리_중_글만_바뀌어도_다음_호출이_새_글로_반영한다(저장소, 글_읽기):
+    읽은_글 = 글_읽기("BAD_REVIEWS")
+    가짜 = 저장소(피드백=[_피드백(comment="처음")])
+    가짜.저장_중_다시_누름 = {"comment": "나중"}
+
+    await preference_apply.apply_feedback("u1", 지금)
+    assert 가짜.반영됨 == set()
+    await preference_apply.apply_feedback("u1", 지금)
+    assert 가짜.반영됨 == {1}
+    assert 읽은_글 == ["처음", "나중"]
+    assert len(가짜.변경) == 1
