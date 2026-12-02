@@ -29,7 +29,7 @@ async def load_unapplied_feedback(user_id: str) -> list[dict[str, Any]]:
     def _읽기() -> list[dict]:
         return (
             _db().table(_피드백)
-            .select("id, job_id, product_id, vote, reason_tags")
+            .select("id, job_id, product_id, vote, reason_tags, comment")
             .eq("user_id", user_id)
             .is_("applied_at", "null")
             .order("id")
@@ -46,16 +46,19 @@ async def mark_feedback_applied(feedback: dict[str, Any], now: datetime) -> None
     """
     배열 = "{" + ",".join(feedback.get("reason_tags") or []) + "}"
 
+    글 = feedback.get("comment")
+
     def _쓰기() -> None:
-        (
+        쿼리 = (
             _db().table(_피드백)
             .update({"applied_at": now.isoformat()})
             .eq("id", feedback["id"])
             .eq("vote", feedback["vote"])
             .eq("reason_tags", 배열)
             .is_("applied_at", "null")
-            .execute()
         )
+        쿼리 = 쿼리.is_("comment", "null") if 글 is None else 쿼리.eq("comment", 글)
+        쿼리.execute()
 
     await asyncio.to_thread(_쓰기)
 

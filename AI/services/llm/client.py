@@ -56,6 +56,7 @@ class LLMRole(str, Enum):
     COMPOSE = "compose"      # 추천 이유 문장
     VLM = "vlm"              # 사진 인식
     AD = "ad"                # 인스타 캡션 광고 판별 (1차 규칙이 못 정한 것)
+    FEEDBACK = "feedback"    # 피드백에 직접 쓴 글 → 이유
 
 
 @dataclass(frozen=True)
@@ -78,6 +79,7 @@ _기본_모델 = {
     LLMRole.COMPOSE: lambda: settings.QWEN_TEXT_MODEL,
     LLMRole.VLM: lambda: settings.QWEN_VL_MODEL,
     LLMRole.AD: lambda: settings.QWEN_TEXT_MODEL,
+    LLMRole.FEEDBACK: lambda: settings.QWEN_TEXT_MODEL,
 }
 
 _기본_주소 = {
