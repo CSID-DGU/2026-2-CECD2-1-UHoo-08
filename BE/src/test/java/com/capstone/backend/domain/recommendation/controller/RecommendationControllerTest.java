@@ -593,7 +593,7 @@ class RecommendationControllerTest {
         mockMvc.perform(post("/recommendations/{jobId}/feedback", jobId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"productId":"%s","vote":"DOWN","reasonTags":["TOO_EXPENSIVE"]}
+                                {"productId":"%s","vote":"DOWN","reasonTags":["TOO_EXPENSIVE"],"comment":"향이 너무 강해요"}
                                 """.formatted(productId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.feedbackId").value("301"))
@@ -603,6 +603,25 @@ class RecommendationControllerTest {
         assertThat(request.getValue().getProductId()).isEqualTo(productId);
         assertThat(request.getValue().getVote()).isEqualTo(FeedbackVote.DOWN);
         assertThat(request.getValue().getReasonTags()).containsExactly(FeedbackReason.TOO_EXPENSIVE);
+        assertThat(request.getValue().getComment()).isEqualTo("향이 너무 강해요");
+    }
+
+    @Test
+    void 직접_쓴_글은_300자까지_받고_넘으면_422_VALIDATION_ERROR다() throws Exception {
+        UUID jobId = UUID.randomUUID();
+        String body = "{\"productId\":\"" + UUID.randomUUID() + "\",\"vote\":\"DOWN\",\"comment\":\"%s\"}";
+        given(recommendationFeedbackService.submit(eq(userId), eq(jobId), any()))
+                .willReturn(new FeedbackResponse("301", "의견을 다음 추천에 반영할게요", null));
+
+        mockMvc.perform(post("/recommendations/{jobId}/feedback", jobId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted("가".repeat(300))))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/recommendations/{jobId}/feedback", jobId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body.formatted("가".repeat(301))))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
     }
 
     @Test

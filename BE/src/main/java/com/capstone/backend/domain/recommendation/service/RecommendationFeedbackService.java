@@ -42,7 +42,7 @@ public class RecommendationFeedbackService {
 
     /**
      * 내 job 결과의 추천 목록에 있는 제품에만 피드백을 남긴다. 목록에 없는 제품이면 VALIDATION_ERROR.
-     * 같은 job 의 같은 제품에 다시 보내면 덮어쓴다. 이유는 별로예요일 때만 저장한다.
+     * 같은 job 의 같은 제품에 다시 보내면 덮어쓴다. 이유와 직접 쓴 글은 별로예요일 때만 저장한다.
      */
     @Transactional
     public FeedbackResponse submit(UUID userId, UUID jobId, FeedbackRequest request) {
@@ -54,7 +54,7 @@ public class RecommendationFeedbackService {
 
         FeedbackVote vote = request.getVote();
         Long feedbackId = feedbackRepository.upsert(jobId, userId, request.getProductId(), vote.name(),
-                reasonTagsOf(vote, request.getReasonTags()));
+                reasonTagsOf(vote, request.getReasonTags()), commentOf(vote, request.getComment()));
         recommendationJobService.requestFeedbackApply(userId);
         return new FeedbackResponse(String.valueOf(feedbackId), vote.message(), null);
     }
@@ -66,6 +66,14 @@ public class RecommendationFeedbackService {
             reasons.stream().filter(Objects::nonNull).forEach(distinct::add);
         }
         return distinct.stream().map(FeedbackReason::name).collect(Collectors.joining(",", "{", "}"));
+    }
+
+    /** 저장할 글. 좋아요이거나 빈 글이면 null, 앞뒤 공백은 뺀다 */
+    static String commentOf(FeedbackVote vote, String comment) {
+        if (vote != FeedbackVote.DOWN || comment == null || comment.isBlank()) {
+            return null;
+        }
+        return comment.strip();
     }
 
     /** 결과 추천 목록의 상품 ID. 결과가 없거나 읽을 수 없으면 빈 목록 */
