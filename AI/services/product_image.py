@@ -112,7 +112,7 @@ def _title(soup: BeautifulSoup) -> str:
     return ((tag.get("content") if tag else "") or (soup.title.text if soup.title else "")).strip()
 
 
-def _image_url_from_page(page_url: str, name: str) -> Optional[str]:
+def _image_url_from_page(page_url: str, name: str, brand: str) -> Optional[str]:
     """그 상품의 페이지일 때만 대표 이미지 주소를 돌려준다."""
     try:
         res = _scraper.get(page_url, timeout=20, headers={"User-Agent": _UA})
@@ -123,7 +123,7 @@ def _image_url_from_page(page_url: str, name: str) -> Optional[str]:
         return None
 
     soup = _soup(res.content)
-    if not is_product_page(_title(soup), res.url, name):
+    if not is_product_page(_title(soup), res.url, name, brand):
         return None
     image_url = _meta_image(soup, res.url)
     if not image_url or not is_product_image(image_url):
@@ -205,7 +205,7 @@ def fetch_image(brand: str, name: str, hint_url: Optional[str] = None) -> Option
             return downloaded
 
     for page_url in _candidate_pages(brand, name):
-        image_url = _image_url_from_page(page_url, name)
+        image_url = _image_url_from_page(page_url, name, brand)
         if not image_url:
             continue
         downloaded = _download(image_url, referer=page_url)
