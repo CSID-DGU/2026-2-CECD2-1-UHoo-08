@@ -10,6 +10,9 @@ WRITES: candidates, product_meta, intent_vector, query_spec
 문장으로 묶어 임베딩한다. 과거 맥락은 본인 기준일 때만 기준 상품의 특징 벡터로 찾는다.
 다른 사람, 전체 인기 기준에서는 요청한 사람의 맥락이 오히려 결과를 흐린다.
 
+처음 등록된 상품은 특징 벡터가 아직 없을 수 있어 여기서 준비한다. 과거 맥락과 대체 후보가
+이 벡터로 찾는다.
+
 기준 상품이 DB 에 없으면 예외다. BE 가 없는 상품을 미리 막고, 상품 이름은 관문이 이미
 id 로 바꿨으므로 여기서 없으면 데이터 문제다.
 
@@ -22,7 +25,7 @@ import logging
 
 from contracts.query_spec import Target
 from graph.state import GraphState
-from services import product_meta, search_text
+from services import product_meta, product_vector, search_text
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +93,8 @@ async def discovery(state: GraphState) -> dict:
     정보 = 메타.get(기준)
     if not 정보:
         raise ValueError(f"discovery: 기준 상품을 찾지 못했다 {기준}")
+
+    await product_vector.ensure(기준, 정보.get("category"), 정보.get("feature_json"))
 
     맥락: list[str] = []
     user_id = state.get("user_id")
