@@ -40,7 +40,7 @@ from typing import Any
 
 from contracts.query_spec import QuerySpec, RequestType
 from graph.state import GraphState
-from rules import brand_names, retrieve_filter
+from rules import retrieve_filter
 from services import product_meta, search_text
 
 logger = logging.getLogger(__name__)
@@ -154,18 +154,21 @@ async def _예산_밖_채우기(
     return [*후보들, *채운], 메타, 기록
 
 
-def _예산만_걸렸나(state: GraphState, spec: QuerySpec, 상품_ids: list[str], 메타: dict) -> bool:
+async def _예산만_걸렸나(
+    state: GraphState, spec: QuerySpec, 후보들: list[dict], 메타: dict,
+) -> bool:
     """조건 수정에서 그 브랜드 상품은 있는데 예산 상한 때문에 다 빠진 것인지.
 
     이때는 브랜드를 빼지 않는다. "헤라 쿠션" 에서 "더 저렴하게" 를 누르면 상한이 헤라의
     가장 싼 쿠션보다 낮아진다. 브랜드를 지키고 예산 밖 상품으로 채우는 쪽이 사용자가 고른
-    범위에 맞다.
+    범위에 맞다. 예산 말고 다른 조건(종류, 제외 성분)을 어긴 상품은 세지 않는다. 가격을
+    모르는 상품도 예산 밖으로 채울 수 없어 세지 않는다.
     """
     if state.get("scenario") != _조건_수정_경로 or spec.budget.max is None:
         return False
-    return any(
-        brand_names.same((메타.get(pid) or {}).get("brand"), spec.brand) for pid in 상품_ids
-    )
+    예산_없이 = spec.model_copy(update={"budget": spec.budget.model_copy(update={"max": None})})
+    남은, 메타 = await _거르기(후보들, 메타, 예산_없이, len(후보들))
+    return any((메타.get(후보["product_id"]) or {}).get("price") is not None for 후보 in 남은)
 
 
 def _브랜드_빼기(spec: QuerySpec) -> tuple[QuerySpec, dict]:
@@ -188,7 +191,7 @@ async def _기본(state: GraphState, spec: QuerySpec) -> dict:
     if spec.brand:
         찾은 = await _찾기(벡터, spec.category, 브랜드_검색_수)
         후보들, 메타 = await _거르기(_후보(찾은, "retrieve"), 메타, spec, 기본_남길_수)
-        if not 후보들 and not _예산만_걸렸나(state, spec, [m["product_id"] for m in 찾은], 메타):
+        if not 후보들 and not await _예산만_걸렸나(state, spec, _후보(찾은, "retrieve"), 메타):
             spec, 뺀 = _브랜드_빼기(spec)
     if not spec.brand:
         찾은 = await _찾기(벡터, spec.category, 기본_검색_수)
@@ -209,9 +212,7 @@ async def _재정렬(state: GraphState, spec: QuerySpec) -> dict:
     ]
     후보들, 메타 = await _거르기(이전, state.get("product_meta") or {}, spec, 기본_남길_수)
     뺀: dict = {}
-    if spec.brand and not 후보들 and not _예산만_걸렸나(
-        state, spec, [후보["product_id"] for 후보 in 이전], 메타,
-    ):
+    if spec.brand and not 후보들 and not await _예산만_걸렸나(state, spec, 이전, 메타):
         # 이전 결과가 브랜드를 빼고 찾은 것이었다. 이번에도 브랜드 없이 거른다
         spec, 뺀 = _브랜드_빼기(spec)
         후보들, 메타 = await _거르기(이전, 메타, spec, 기본_남길_수)
