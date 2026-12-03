@@ -135,19 +135,51 @@ def test_페이지_제목을_상품명으로_다듬는다(제목, 이름):
     assert oliveyoung_page.product_name(제목) == 이름
 
 
-@pytest.mark.parametrize("상태, 닿은_주소, 이름들", [
-    (200, "https://m.oliveyoung.co.kr/snsBridge.do?sndType=goods", ["아넷사 젤"]),
-    (403, "https://www.oliveyoung.co.kr/store/goods", []),
-    (200, "https://www.oliveyoung.co.kr/store/display/brand", []),
-    (200, "https://evil.com/goods", []),
+_검색 = "https://search/redirect"
+_페이지 = "https://m.oliveyoung.co.kr/snsBridge.do?sndType=goods"
+
+
+@pytest.mark.parametrize("거친_주소들, 상태, 이름들", [
+    ([_페이지], 200, ["아넷사 젤"]),
+    (["https://oliveyoung.co.kr/a", "/b", _페이지], 200, ["아넷사 젤"]),
+    ([_페이지], 403, []),
+    (["https://www.oliveyoung.co.kr/store/display/brand"], 200, []),
+    ([_페이지] * 4, 200, []),                                    # 너무 여러 번 넘긴다
 ])
-def test_열린_상품_페이지의_이름만_읽는다(monkeypatch, 상태, 닿은_주소, 이름들):
-    답 = SimpleNamespace(
-        status_code=상태, url=httpx.URL(닿은_주소),
-        content='<meta property="og:title" content="[Oliveyoung]아넷사 젤 90g">'.encode(),
-    )
-    monkeypatch.setattr(oliveyoung_page.httpx, "get", lambda *_, **__: 답)
-    assert oliveyoung_page.page_names([("oliveyoung.co.kr", "https://u"), ("danawa.com", "https://v")]) == 이름들
+def test_열린_상품_페이지의_이름만_읽는다(monkeypatch, 거친_주소들, 상태, 이름들):
+    부른 = []
+
+    def 열기(주소, follow_redirects, **_):
+        assert follow_redirects is False
+        부른.append(주소)
+        다음 = 거친_주소들[len(부른) - 1] if len(부른) <= len(거친_주소들) else None
+        return SimpleNamespace(
+            status_code=302 if 다음 else 상태, url=httpx.URL(주소),
+            headers={"location": 다음} if 다음 else {},
+            content='<meta property="og:title" content="[Oliveyoung]아넷사 젤 90g">'.encode(),
+        )
+
+    monkeypatch.setattr(oliveyoung_page.httpx, "get", 열기)
+    assert oliveyoung_page.page_names([("oliveyoung.co.kr", _검색), ("danawa.com", "https://v")]) == 이름들
+
+
+@pytest.mark.parametrize("다음", [
+    "https://evil.com/goods",
+    "http://127.0.0.1/goods",
+    "http://www.oliveyoung.co.kr/goods",
+    "https://oliveyoung.co.kr.evil.com/goods",
+    "https://[goods",
+])
+def test_올리브영_밖으로_나가는_주소는_따라가지_않는다(monkeypatch, 다음):
+    부른 = []
+
+    def 열기(주소, **_):
+        부른.append(주소)
+        return SimpleNamespace(status_code=302, url=httpx.URL(주소), headers={"location": 다음}, content=b"")
+
+    monkeypatch.setattr(oliveyoung_page.httpx, "get", 열기)
+    assert oliveyoung_page.page_names([("oliveyoung.co.kr", _검색)]) == []
+    assert 부른 == [_검색]
 
 
 def test_브랜드의_악센트를_떼고_저장한다(monkeypatch, 저장한):

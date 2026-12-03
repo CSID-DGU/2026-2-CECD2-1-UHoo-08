@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import re
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
@@ -15,6 +15,7 @@ from rules.product_candidate import clean_name
 
 # 사진으로 찾기는 BE 가 30초만 기다린다. 열어 볼 페이지와 시간을 짧게 둔다
 _MAX_PAGES = 3
+_MAX_REDIRECTS = 3
 _TIMEOUT_S = 3
 
 _GOODS_PAGE = "https://www.oliveyoung.co.kr/store/goods/getGoodsDetail.do"
@@ -65,17 +66,33 @@ def cited_goods_url(sources: list[tuple[str, str]]) -> str | None:
     return found.pop() if len(found) == 1 and len(uris) <= _MAX_PAGES else None
 
 
+def _open(uri: str) -> httpx.Response | None:
+    """인용 주소가 가리키는 올리브영 페이지. 올리브영 밖으로 나가는 주소는 따라가지 않는다."""
+    response = httpx.get(uri, timeout=_TIMEOUT_S, follow_redirects=False)
+    url = uri
+    for _ in range(_MAX_REDIRECTS):
+        location = response.headers.get("location")
+        if not location:
+            break
+        url = urljoin(url, location)
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or not is_oliveyoung(parsed.hostname or ""):
+            return None
+        response = httpx.get(url, timeout=_TIMEOUT_S, follow_redirects=False)
+    # 인용 주소는 검색의 리다이렉터라 실제로 닿은 주소를 본다
+    return response if response.status_code == 200 and is_oliveyoung(response.url.host) else None
+
+
 def page_names(sources: list[tuple[str, str]]) -> list[str]:
     """인용한 (도메인, 주소) 가운데 열린 올리브영 상품 페이지의 상품명. 하나도 열지 못하면 빈 목록."""
     names: list[str] = []
     uris = list(dict.fromkeys(uri for host, uri in sources if uri and is_oliveyoung(host)))
     for uri in uris[:_MAX_PAGES]:
         try:
-            response = httpx.get(uri, timeout=_TIMEOUT_S, follow_redirects=True)
-        except httpx.HTTPError:
+            response = _open(uri)
+        except (httpx.HTTPError, httpx.InvalidURL, ValueError):
             continue
-        # 인용 주소는 검색의 리다이렉터라 실제로 닿은 주소를 본다
-        if response.status_code != 200 or not is_oliveyoung(response.url.host):
+        if response is None:
             continue
         tag = BeautifulSoup(response.content, "html.parser").find("meta", property="og:title")
         name = product_name((tag.get("content") or "") if tag else "")
