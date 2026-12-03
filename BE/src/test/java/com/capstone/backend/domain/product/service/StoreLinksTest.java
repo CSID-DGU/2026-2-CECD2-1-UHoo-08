@@ -28,7 +28,6 @@ class StoreLinksTest {
 
     @ParameterizedTest
     @CsvSource({
-            "올리브영, https://www.oliveyoung.co.kr/store/search/getSearchMain.do?query=",
             "쿠팡, https://www.coupang.com/np/search?q=",
             "네이버쇼핑, https://search.shopping.naver.com/search/all?query=",
             "네이버쇼핑 (판매자 A), https://search.shopping.naver.com/search/all?query=",
@@ -41,6 +40,14 @@ class StoreLinksTest {
         String query = url.substring(prefix.length());
         assertThat(query).doesNotContain("&", " ");
         assertThat(URLDecoder.decode(query, StandardCharsets.UTF_8)).isEqualTo("DR.G 수딩 크림 B5+ & 세럼");
+    }
+
+    @Test
+    void 올리브영은_이름으로만_찾는다() {
+        String url = StoreLinks.resolve("올리브영", null, product("MISE EN SCENE", "미쟝센 퍼펙트 세럼"));
+
+        assertThat(url).startsWith("https://www.oliveyoung.co.kr/store/search/getSearchMain.do?query=");
+        assertThat(URLDecoder.decode(url, StandardCharsets.UTF_8)).endsWith("query=미쟝센 퍼펙트 세럼");
     }
 
     @Test
