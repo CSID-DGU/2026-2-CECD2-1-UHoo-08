@@ -72,6 +72,8 @@ class GraphState(TypedDict, total=False):
     budget_overflow: dict | None
     # 그 브랜드에 조건에 맞는 상품이 없어 브랜드를 빼고 찾았을 때, 뺀 브랜드
     brand_fallback: str | None
+    # Refine 이 쓰고 Retrieve 가 읽는다. 이전 검색에서 뺀 브랜드를 되살려 다시 찾는 중이면 True
+    brand_restored: bool
     # 후보의 상품 정보. Retrieve, Discovery, Alternative, Collaborative 가 채우고
     # (Score 는 빠진 상품만 채운다) 이후 모든 노드가 읽는다. 같은 상품을 노드마다 다시 조회하지 않으려는 것이다.
     # {product_id: {name, brand, category, image_url, price, original_price,

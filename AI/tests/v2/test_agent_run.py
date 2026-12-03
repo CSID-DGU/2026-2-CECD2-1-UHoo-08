@@ -300,6 +300,14 @@ async def test_상품_평가의_기준_상품_id를_스냅샷에_남긴다(기�
 
 
 @pytest.mark.asyncio
+async def test_뺀_브랜드를_스냅샷에_남긴다(기록, 실행대역):
+    """질의에서는 지워져, 조건 수정이 이 값으로 브랜드를 되살린다."""
+    실행대역({"brand_fallback": "DR.G", "result": {"items": []}})
+    await agent._실행(_요청)
+    assert 기록.스냅샷["brand_fallback"] == "DR.G"
+
+
+@pytest.mark.asyncio
 async def test_대체_후보를_뺀_수가_없으면_0으로_남긴다(기록, 실행대역):
     """BE 가 이 값을 그대로 읽는다. 키가 없으면 BE 쪽에서 따로 처리해야 한다."""
     실행대역({"result": {}})

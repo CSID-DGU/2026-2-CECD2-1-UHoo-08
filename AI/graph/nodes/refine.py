@@ -1,7 +1,7 @@
 """조건 수정. 이전 job 의 질의에 이번에 고친 조건을 합친다.
 
 READS:  job_id, parent_job_id, raw_query
-WRITES: query_spec, refine_mode, parent_result, candidates
+WRITES: query_spec, refine_mode, parent_result, candidates, brand_restored
 
 BE 는 고른 선택지의 문장과 직접 쓴 문장을 쉼표로 이어 raw_query 로 보내고, 고른 선택지
 키는 이번 job 의 refine_presets 에 저장한다. 관문이 raw_query 전체를 해석한 질의는 선택지
@@ -16,6 +16,8 @@ BE 는 고른 선택지의 문장과 직접 쓴 문장을 쉼표로 이어 raw_q
          문장 조건, 제외 성분 합친다
          환경, 가성비        하나라도 켜져 있으면 켠다
          추천 기준           이전 그대로다
+         브랜드             새로 말하면 바꾼다. 이전 검색이 조건에 맞는 상품이 없어 브랜드를
+                            뺐으면 되살린다. 조건이 바뀌어 그 브랜드에 맞는 상품이 생길 수 있다
        이전이 상품 평가였으면 기준 상품의 카테고리와 제품 종류를 조건으로 옮겨 검색으로 바꾼다.
        종류는 묶음 이름으로 넓힌다. 젤크림을 평가했으면 크림으로 찾는다. 종류가 잘게
        나뉘어 있어 그대로 쓰면 결과가 지나치게 좁아진다
@@ -184,6 +186,10 @@ async def refine(state: GraphState) -> dict:
         "request_type": RequestType.REFINE, "base_product_ref": None,
         "target": 이전_스펙.target,
     })
+    뺀_브랜드 = (이전.get("state_snapshot") or {}).get("brand_fallback")
+    되살림 = bool(뺀_브랜드) and not 합친.brand
+    if 되살림:
+        합친 = 합친.model_copy(update={"brand": 뺀_브랜드})
     # 합친 뒤 같은 값이 겹치지 않게 다시 검증한다
     합친 = QuerySpec.model_validate(합친.model_dump())
 
@@ -196,6 +202,8 @@ async def refine(state: GraphState) -> dict:
         "refine_mode": 방식,
         "parent_result": 이전_결과,
     }
+    if 되살림:
+        나감["brand_restored"] = True
     if 방식 == 재정렬:
         나감["candidates"] = 이전_후보
     return 나감

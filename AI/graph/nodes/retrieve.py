@@ -1,7 +1,7 @@
 """질의로 추천 후보를 찾는다.
 
 READS:  scenario, raw_query, query_spec, user_id, user_profile, env_summary, env_conditions,
-        budget_plan, refine_mode, candidates, product_meta
+        budget_plan, refine_mode, brand_restored, candidates, product_meta
 WRITES: candidates, product_meta, intent_vector, budget_overflow, brand_fallback, query_spec
 
 경로와 상태를 보고 찾는 방법을 고른다.
@@ -25,7 +25,8 @@ over_budget 을 달고, 무엇을 얼마나 채웠는지 budget_overflow 에 남
 몇 개 안 들어오므로 넓게 찾은 뒤 거른다. 그 브랜드에 조건에 맞는 상품이 하나도 없으면
 브랜드를 빼고 다시 찾는다. 조건 수정에서 예산 상한 때문에만 다 빠진 것이면 브랜드를 지키고
 예산 밖 상품으로 채운다. 뺀 브랜드는 brand_fallback 에 남기고, query_spec 에서도 지운다.
-조건 칩과 결과가 어긋나지 않게 하려는 것이다. 화면 안내는 Compose 가 쓴다.
+조건 칩과 결과가 어긋나지 않게 하려는 것이다. 화면 안내는 Compose 가 쓴다. 다음 조건 수정은
+뺀 브랜드를 되살려 그 브랜드부터 다시 찾는다(refine).
 
 intent_vector 는 리뷰 점수가 쓴다. 칸별, 홈에서는 질의 전체를 임베딩한 것 하나를 쓴다.
 
@@ -163,8 +164,14 @@ async def _예산만_걸렸나(
     가장 싼 쿠션보다 낮아진다. 브랜드를 지키고 예산 밖 상품으로 채우는 쪽이 사용자가 고른
     범위에 맞다. 예산 말고 다른 조건(종류, 제외 성분)을 어긴 상품은 세지 않는다. 가격을
     모르는 상품도 예산 밖으로 채울 수 없어 세지 않는다.
+
+    이전 검색에서 뺀 브랜드를 되살린 것이면 예외를 두지 않는다. 사용자가 보던 것은 예산 안의
+    다른 브랜드 상품이라, 예산을 넘는 그 브랜드 상품으로 바꾸면 안 된다.
     """
-    if state.get("scenario") != _조건_수정_경로 or spec.budget.max is None:
+    if (
+        state.get("scenario") != _조건_수정_경로 or spec.budget.max is None
+        or state.get("brand_restored")
+    ):
         return False
     예산_없이 = spec.model_copy(update={"budget": spec.budget.model_copy(update={"max": None})})
     남은, 메타 = await _거르기(후보들, 메타, 예산_없이, len(후보들))

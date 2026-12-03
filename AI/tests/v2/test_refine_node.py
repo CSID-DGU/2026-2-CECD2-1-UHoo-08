@@ -274,3 +274,33 @@ async def test_평가한_상품의_종류를_모르면_종류_조건을_넣지_�
          메타={"b1": {"category": "skincare", "feature_json": {"product_type": "핸드크림"}}})
     스펙 = (await 노드.refine(_상태()))["query_spec"]
     assert 스펙["features"] == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("해석, 브랜드, 되살림", [
+    ({"budget": {"max": 50000}}, "DR.G", True),
+    ({"brand": "HERA"}, "HERA", None),  # 새로 말한 브랜드가 먼저다
+])
+async def test_이전_검색에서_뺀_브랜드를_되살려_새로_찾는다(대역, 해석, 브랜드, 되살림):
+    이전 = _이전(budget={"max": 30000})
+    이전["state_snapshot"]["brand_fallback"] = "DR.G"
+    대역(이전, 해석=해석)
+
+    나옴 = await 노드.refine(_상태("5만원까지"))
+
+    assert 나옴["query_spec"]["brand"] == 브랜드
+    assert 나옴.get("brand_restored") is 되살림
+    assert 나옴["refine_mode"] == 노드.재탐색
+
+
+@pytest.mark.asyncio
+async def test_예산을_낮추기만_해도_뺀_브랜드를_되살린다(대역):
+    """다음 조건 수정까지 브랜드를 이어 가려면 되살려야 한다."""
+    이전 = _이전(budget={"max": 30000})
+    이전["state_snapshot"]["brand_fallback"] = "DR.G"
+    대역(이전, 선택지=["CHEAPER"])
+
+    나옴 = await 노드.refine(_상태())
+
+    assert 나옴["query_spec"]["brand"] == "DR.G"
+    assert 나옴["refine_mode"] == 노드.재탐색 and "candidates" not in 나옴

@@ -435,3 +435,17 @@ async def test_브랜드_상품이_예산_때문에만_빠진_것이_아니면_�
 
     assert 나옴["brand_fallback"] == "HERA"
     assert 나옴["candidates"][0]["product_id"] == "p3"
+
+
+@pytest.mark.asyncio
+async def test_되살린_브랜드가_예산을_넘으면_예산_안의_다른_브랜드로_찾는다(대역):
+    메타 = {**_메타("p1", brand="HERA", price=40000), **_메타("p2", brand="LUNA", price=20000)}
+    대역({("닥터지 크림", "skincare"): _찾은(("p1", 0.9), ("p2", 0.8))}, 메타)
+
+    나옴 = await 노드.retrieve({
+        **_브랜드_질의(brand="HERA", budget={"max": 38000}),
+        "scenario": "S7_REFINE", "refine_mode": "RESEARCH", "brand_restored": True,
+    })
+
+    assert 나옴["brand_fallback"] == "HERA"
+    assert 나옴["candidates"][0]["product_id"] == "p2"
