@@ -136,3 +136,41 @@ def test_성분이_빈_상품만_성분을_채운다(monkeypatch):
     assert 받은 == ["나", "다"]
     assert [p["feature_json"].get("key_ingredient") for p in fill._read("eye", "마스카라")["products"]] == [
         ["판테놀"], ["비오틴"], None]
+
+
+@pytest.mark.parametrize("실패한_표", ["products", "product_embeddings", "review_embeddings"])
+@pytest.mark.parametrize("올린_주소, 지울_이미지", [("https://img", True), (None, False)])
+def test_저장이_실패하면_올린_이미지도_지운다(sb, monkeypatch, 실패한_표, 올린_주소, 지울_이미지):
+    올리기, 지우기 = MagicMock(return_value=올린_주소), MagicMock()
+    monkeypatch.setattr(fill, "store_image", 올리기)
+    monkeypatch.setattr(fill, "remove_image", 지우기)
+    sb.table(실패한_표).insert.side_effect = RuntimeError("실패")
+    with pytest.raises(RuntimeError):
+        fill._save_one(_상품("가"), (b"img", "image/png"))
+    product_id = 올리기.call_args.args[0]
+    sb.표들["products"].delete.return_value.eq.assert_called_once_with("product_id", product_id)
+    assert [호출.args for 호출 in 지우기.call_args_list] == ([(product_id, "image/png")] if 지울_이미지 else [])
+
+
+def test_상품을_지우지_못하면_이미지는_둔다(sb, monkeypatch):
+    지우기 = MagicMock()
+    monkeypatch.setattr(fill, "store_image", lambda *_: "https://img")
+    monkeypatch.setattr(fill, "remove_image", 지우기)
+    sb.table("product_embeddings").insert.side_effect = RuntimeError("실패")
+    sb.table("products").delete.side_effect = RuntimeError("삭제 실패")
+    with pytest.raises(RuntimeError):
+        fill._save_one(_상품("가"), (b"img", "image/png"))
+    지우기.assert_not_called()
+
+
+def test_올릴_때와_같은_경로의_이미지를_지우고_실패해도_멈추지_않는다(monkeypatch):
+    from services import product_image
+
+    db = MagicMock()
+    monkeypatch.setattr(product_image, "get_supabase", lambda: db)
+    통 = db.storage.from_.return_value
+    product_image.store_image("p1", b"img", "image/png")
+    product_image.remove_image("p1", "image/png")
+    통.remove.assert_called_once_with([통.upload.call_args.kwargs["path"]])
+    통.remove.side_effect = RuntimeError
+    product_image.remove_image("p1", "image/png")

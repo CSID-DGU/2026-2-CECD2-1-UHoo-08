@@ -31,7 +31,7 @@ from rules.product_candidate import find_duplicate
 from services.embedding_service import EmbeddingService
 from services.feature_text_builder import build_product_text
 from services.product_crawler import _build_stores, find_by_type, find_ingredients
-from services.product_image import fetch_image, store_image
+from services.product_image import fetch_image, remove_image, store_image
 from services.review_chunker import chunk_review
 
 PREVIEW_DIR = Path(__file__).resolve().parent.parent / ".product_preview"
@@ -177,24 +177,24 @@ def _save_one(product: dict[str, Any], image: tuple[bytes, str] | None) -> bool:
     stores = _build_stores(product["price_options"])
     lowest = min(s["price"] for s in stores)
     image_url = store_image(product_id, *image) if image else None
-    sb.table("products").insert({
-        "product_id": product_id,
-        "name": product["name"],
-        "brand": product["brand"],
-        "category": product["category"],
-        "image_url": image_url,
-        "original_price": product["original_price"],
-        "lowest_price": lowest,
-        "savings": max(product["original_price"] - lowest, 0),
-        "stores": stores,
-        "review_summary": product["review_summary"],
-        "average_score": product["average_score"],
-        "review_count": product["review_count"],
-        "skin_type_satisfaction": product["skin_type_satisfaction"],
-        "feature_json": json.dumps(product["feature_json"], ensure_ascii=False),
-        "last_updated_at": datetime.now(timezone.utc).isoformat(),
-    }).execute()
     try:
+        sb.table("products").insert({
+            "product_id": product_id,
+            "name": product["name"],
+            "brand": product["brand"],
+            "category": product["category"],
+            "image_url": image_url,
+            "original_price": product["original_price"],
+            "lowest_price": lowest,
+            "savings": max(product["original_price"] - lowest, 0),
+            "stores": stores,
+            "review_summary": product["review_summary"],
+            "average_score": product["average_score"],
+            "review_count": product["review_count"],
+            "skin_type_satisfaction": product["skin_type_satisfaction"],
+            "feature_json": json.dumps(product["feature_json"], ensure_ascii=False),
+            "last_updated_at": datetime.now(timezone.utc).isoformat(),
+        }).execute()
         sb.table("product_embeddings").insert(
             {"product_id": product_id, "feature_vec": vec, "model_version": emb.model_version}
         ).execute()
@@ -206,6 +206,9 @@ def _save_one(product: dict[str, Any], image: tuple[bytes, str] | None) -> bool:
     except Exception:
         # 임베딩 없이 남으면 다시 실행해도 있는 상품으로 보고 건너뛴다. 방금 넣은 상품만 지운다
         sb.table("products").delete().eq("product_id", product_id).execute()
+        # 상품을 지우지 못하면 여기까지 오지 않는다. 남은 상품이 이미지를 쓰므로 이미지도 둔다
+        if image_url:
+            remove_image(product_id, image[1])
         raise
     return image_url is not None
 
