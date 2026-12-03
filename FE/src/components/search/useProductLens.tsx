@@ -16,8 +16,8 @@ const RECOGNIZE_TIMEOUT_MS = 35_000;
  * Vite 프록시 덕에 되지만 배포에서는 Spring 으로 가서 실패한다. 온보딩 사진 등록,
  * NFC 화면과 같은 BE 경로를 쓴다.
  *
- * 다른 점은 끝나는 곳이다. 검색에서 찾았으면 추천 흐름이 아니라
- * 제품 상세로 보낸다(next: "detail"). 맞는지는 상세에서 판단한다.
+ * 다른 점은 확인한 다음이다. 검색에서 찾았으면 추가 정보를 묻지 않고
+ * 바로 분석해 추천 결과 보고서로 보낸다(next: "report").
  *
  * 숨은 파일 입력(inputs)을 화면 어딘가에 그려야 카메라·앨범이 열린다.
  */
@@ -39,9 +39,9 @@ function recognizeErrorMessage(error: unknown): string {
   return "인식 서버에 문제가 생겼어요. 잠시 후 다시 시도해주세요.";
 }
 
-export function useProductLens(after: "detail" | "recommend" = "detail") {
+export function useProductLens(after: "report" | "recommend" = "report") {
   // 인식 확인 화면에 넘길 다음 행선지. 추천 흐름이면 비워 둔다(확인 화면의 기본 동작).
-  const next = after === "detail" ? "detail" : undefined;
+  const next = after === "report" ? "report" : undefined;
   const navigate = useNavigate();
   const cameraRef = useRef<HTMLInputElement>(null);
   const albumRef = useRef<HTMLInputElement>(null);

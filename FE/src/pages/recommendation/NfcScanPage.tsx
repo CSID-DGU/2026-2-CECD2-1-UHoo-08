@@ -31,8 +31,8 @@ export function NfcScanPage() {
   const navigate = useNavigate();
   const { pathname, state: routeState } = useLocation() as {
     pathname: string;
-    // 검색에서 왔으면 "detail". 인식 확인 화면에 그대로 넘겨 제품 상세로 보낸다.
-    state: { next?: "detail" } | null;
+    // 검색에서 왔으면 "report". 인식 확인 화면에 그대로 넘겨 추천 결과 보고서로 보낸다.
+    state: { next?: "report" } | null;
   };
   const isDemo = pathname.endsWith("/demo");
 
