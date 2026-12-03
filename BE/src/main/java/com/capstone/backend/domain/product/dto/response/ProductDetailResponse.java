@@ -37,5 +37,6 @@ public class ProductDetailResponse {
         private String storeName;
         private Integer price;
         private Boolean isLowest;
+        private String purchaseUrl;
     }
 }

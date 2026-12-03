@@ -1,9 +1,24 @@
 from datetime import datetime, timezone, timedelta
 from typing import Callable, Optional
 
+from db.product_reader import list_products_meta
 from db.supabase_client import get_supabase
+from models.extracted_product import ExtractedProduct
+from rules import name_matching
+from rules.product_candidate import find_duplicate
 
 _STALE_HOURS = 6
+_OLIVE_YOUNG = "올리브영"
+
+_COLUMNS = (
+    "product_id, name, brand, category, image_url, original_price, "
+    "lowest_price, savings, stores, review_summary, "
+    "average_score, review_count, skin_type_satisfaction, "
+    "feature_json, last_updated_at"
+)
+
+# 이름이 이만큼 겹쳐야 같은 상품으로 본다. 사용자가 고르는 후보가 아니라 바로 정하므로 높게 둔다
+_SAME_NAME = 0.9
 
 
 def find_by_name_brand(name: str, brand: str) -> Optional[dict]:
@@ -12,21 +27,51 @@ def find_by_name_brand(name: str, brand: str) -> Optional[dict]:
 
     res = (
         sb.table("products")
-        .select(
-            "product_id, name, brand, category, original_price, "
-            "lowest_price, savings, stores, review_summary, "
-            "average_score, review_count, skin_type_satisfaction, "
-            "feature_json, last_updated_at"
-        )
+        .select(_COLUMNS)
         .ilike("name", name)
         .ilike("brand", brand)
         .limit(1)
         .execute()
     )
-    if not res.data:
-        return None
+    return _to_product(res.data[0]) if res.data else None
 
-    row = res.data[0]
+
+def find_by_id(product_id: str) -> Optional[dict]:
+    res = (
+        get_supabase().table("products").select(_COLUMNS)
+        .eq("product_id", product_id).limit(1).execute()
+    )
+    return _to_product(res.data[0]) if res.data else None
+
+
+def find_existing(product: ExtractedProduct) -> Optional[dict]:
+    """읽은 이름, 브랜드와 같은 상품. 용량이나 한글 표기만 다른 상품도 찾는다."""
+    name, brand = product.product_name or "", product.brand or ""
+    if name and brand:
+        found = find_by_name_brand(name, brand)
+        if found:
+            return found
+
+    known = list_products_meta()
+    for a_name in (product.official_name, name, product.product_name_ko):
+        duplicate = find_duplicate({"name": a_name, "brand": brand}, known) if a_name else None
+        if duplicate:
+            return find_by_id(duplicate["id"])
+
+    answer = {
+        "brand": brand, "brand_ko": product.brand_ko,
+        "product_name": name, "product_name_ko": product.product_name_ko,
+    }
+    same = [
+        c for c in name_matching.match(answer, known)
+        if c.brand_match == 1.0 and c.name_match >= _SAME_NAME
+    ]
+    # 비슷한 상품이 여럿이면 어느 것인지 알 수 없다
+    return find_by_id(same[0].product["id"]) if len(same) == 1 else None
+
+
+def _to_product(row: dict) -> dict:
+    """products 행을 product_agent용 dict 로 바꾼다."""
     feature_json = row.get("feature_json") or {}
     if isinstance(feature_json, str):
         import json
@@ -56,6 +101,7 @@ def find_by_name_brand(name: str, brand: str) -> Optional[dict]:
         "name": row["name"],
         "brand": row["brand"],
         "category": row["category"],
+        "image_url": row.get("image_url"),
         "original_price": row.get("original_price"),
         "price_data": price_data,
         "review_summary": review_summary,
@@ -100,6 +146,32 @@ def save_new_product(product: dict) -> str:
     return res.data[0]["product_id"]
 
 
+def _saved_stores(product_id: str) -> list[dict]:
+    res = get_supabase().table("products").select("stores").eq("product_id", product_id).limit(1).execute()
+    stores = next((row.get("stores") for row in res.data or []), None)
+    return stores if isinstance(stores, list) else []
+
+
+def _saved_urls(product_id: str) -> dict[str, str]:
+    """이미 저장한 판매처 이름 → 구매 주소. 가격을 새로 읽어도 주소는 지킨다."""
+    return {
+        store["storeName"]: store["purchaseUrl"]
+        for store in _saved_stores(product_id)
+        if store.get("storeName") and store.get("purchaseUrl")
+    }
+
+
+def save_oliveyoung_url(product_id: str, url: str) -> None:
+    """저장된 올리브영 판매처에 구매 주소만 더한다. 가격과 갱신 시각은 그대로 둔다."""
+    stores = _saved_stores(product_id)
+    updated = [
+        {**store, "purchaseUrl": url} if store.get("storeName") == _OLIVE_YOUNG else store
+        for store in stores
+    ]
+    if updated != stores:
+        get_supabase().table("products").update({"stores": updated}).eq("product_id", product_id).execute()
+
+
 def save_enriched(product_id: str, enriched: dict, later: Optional[Callable] = None) -> None:
     """Gemini 보강 결과를 products 테이블에 upsert.
 
@@ -115,6 +187,10 @@ def save_enriched(product_id: str, enriched: dict, later: Optional[Callable] = N
     original_price = price_data.get("original_price") or None
     savings = (original_price - lowest_price) if (original_price and lowest_price) else None
 
+    urls = _saved_urls(product_id)
+    if enriched.get("oliveyoung_url"):
+        urls[_OLIVE_YOUNG] = enriched["oliveyoung_url"]
+
     best_platform = best.get("platform", "")
     stores = [
         {
@@ -122,6 +198,8 @@ def save_enriched(product_id: str, enriched: dict, later: Optional[Callable] = N
             "price": opt.get("final_price"),
             "shippingInfo": "무료배송" if not opt.get("shipping_fee") else f"배송비 {opt['shipping_fee']}원",
             "isLowest": opt.get("platform") == best_platform,
+            # 모르는 주소는 담지 않는다
+            **({"purchaseUrl": urls[opt["platform"]]} if opt.get("platform") in urls else {}),
         }
         for opt in options
         # 가격을 모르는 매장은 빼야 한다. 화면이 가격을 숫자로 읽는다

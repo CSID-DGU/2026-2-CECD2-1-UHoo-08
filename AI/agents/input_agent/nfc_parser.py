@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup
 
 from config import settings
 from models.extracted_product import ExtractedProduct
+from services.oliveyoung_page import goods_url
 
 _scraper = cloudscraper.create_scraper()
 
@@ -98,6 +99,9 @@ def parse_nfc_url(url: str) -> ExtractedProduct:
     if raw.startswith("```"):
         raw = raw.strip("`").removeprefix("json").strip()
 
-    extracted = ExtractedProduct(**json.loads(raw))
+    extracted = ExtractedProduct.from_answer(json.loads(raw))
     extracted.image_url = scraped["image_url"] or None
+    extracted.official_url = goods_url(url)
+    # 상품 페이지의 제목은 그대로 정식 상품명이다. 브랜드관, 기획전의 제목은 쓰지 않는다
+    extracted.official_name = (title or None) if extracted.official_url else None
     return extracted

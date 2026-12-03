@@ -13,7 +13,7 @@ from models.extracted_product import ExtractedProduct
 from services import embedding_service
 
 _제품 = ExtractedProduct(product_name="크림", brand="LANEIGE", category={"main": "skincare"}, attributes={})
-_보강 = {"product_features": {"texture": "진한"}, "review_data": {"summary": "촉촉해요"}}
+_보강 = {"official_name": "크림", "product_features": {"texture": "진한"}, "review_data": {"summary": "촉촉해요"}}
 
 
 @pytest.fixture
@@ -21,7 +21,7 @@ def 한_일(monkeypatch):
     한_일 = []
     monkeypatch.setattr(product_agent, "_REPO_AVAILABLE", True)
     monkeypatch.setattr(product_agent, "is_stale", lambda _: True)
-    monkeypatch.setattr(product_agent, "enrich_product", lambda _: _보강)
+    monkeypatch.setattr(product_agent, "enrich_product", lambda *_, **__: _보강)
     monkeypatch.setattr(product_agent, "save_new_product", lambda _: "새 제품")
     monkeypatch.setattr(product_agent, "ensure_product_image", lambda *_, **__: None)
     monkeypatch.setattr(product_agent, "_embed_and_save", lambda pid, *_: 한_일.append(("제품", pid)))
@@ -30,9 +30,9 @@ def 한_일(monkeypatch):
     return 한_일
 
 
-@pytest.mark.parametrize("있던_제품, 아이디", [({"product_id": "p1"}, "p1"), (None, "새 제품")])
+@pytest.mark.parametrize("있던_제품, 아이디", [({"product_id": "p1", "name": "크림", "brand": "LANEIGE"}, "p1"), (None, "새 제품")])
 def test_인식은_임베딩을_응답_뒤로_미룬다(monkeypatch, 한_일, 있던_제품, 아이디):
-    monkeypatch.setattr(product_agent, "find_by_name_brand", lambda **_: 있던_제품)
+    monkeypatch.setattr(product_agent, "find_existing", lambda _: 있던_제품)
     monkeypatch.setattr(recognize_router.input_agent, "run", lambda *_: _제품)
     뒤로 = BackgroundTasks()
     응답 = recognize_router.recognize(recognize_router.RecognizeRequest(type="TEXT", data="크림"), 뒤로)
@@ -43,9 +43,9 @@ def test_인식은_임베딩을_응답_뒤로_미룬다(monkeypatch, 한_일, �
     assert 한_일 == [("후기", 아이디), ("제품", 아이디)]
 
 
-@pytest.mark.parametrize("있던_제품, 아이디", [({"product_id": "p1"}, "p1"), (None, "새 제품")])
+@pytest.mark.parametrize("있던_제품, 아이디", [({"product_id": "p1", "name": "크림", "brand": "LANEIGE"}, "p1"), (None, "새 제품")])
 def test_미루지_않으면_바로_임베딩한다(monkeypatch, 한_일, 있던_제품, 아이디):
-    monkeypatch.setattr(product_agent, "find_by_name_brand", lambda **_: 있던_제품)
+    monkeypatch.setattr(product_agent, "find_existing", lambda _: 있던_제품)
     product_agent.run(_제품)
     assert 한_일 == [("후기", 아이디), ("제품", 아이디)]
 
