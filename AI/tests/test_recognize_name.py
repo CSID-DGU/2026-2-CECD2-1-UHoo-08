@@ -159,8 +159,7 @@ def test_악센트가_없는_브랜드는_그대로다(브랜드):
     assert product_agent._브랜드(브랜드) == 브랜드
 
 
-def test_늦어지면_새_상품의_이미지를_응답_뒤로_미룬다(monkeypatch, 저장한):
-    monkeypatch.setattr(product_agent, "_IMAGE_WAIT_LIMIT_S", -1)
+def test_새_상품의_이미지를_응답_뒤로_미룬다(monkeypatch, 저장한):
     monkeypatch.setattr(product_agent, "enrich_product", lambda *_, **__: {"official_name": "아넷사 젤"})
     미룬 = []
     product_agent.run(_상품(), later=lambda 함수, *_: 미룬.append(함수))

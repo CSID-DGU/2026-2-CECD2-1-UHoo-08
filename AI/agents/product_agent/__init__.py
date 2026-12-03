@@ -1,4 +1,3 @@
-import time
 import unicodedata
 from typing import Callable, Optional
 
@@ -6,10 +5,6 @@ from models.extracted_product import ExtractedProduct
 from models.product_response import ProductResponse
 from agents.product_agent.gemini_enricher import enrich_product
 from services.oliveyoung_page import product_name
-
-
-# 이름을 찾는 데 이만큼(초) 걸렸으면 새 상품의 이미지도 응답 뒤로 미룬다. BE 는 사진 읽기까지 30초만 기다린다
-_IMAGE_WAIT_LIMIT_S = 12
 
 
 def _브랜드(글: Optional[str]) -> str:
@@ -101,12 +96,11 @@ def run(product: ExtractedProduct, later: Optional[Callable] = None) -> ProductR
     4. 있던 상품이 stale(6h 초과)이면 Gemini로 가격·리뷰 보강
 
     찾지 못했으면 productId 가 빈 ProductResponse 를 돌려준다.
-    임베딩과 있던 상품의 빈 이미지는 응답에 쓰지 않는다. later 를 주면 later(함수, *인자) 로 넘겨 뒤로 미룬다.
+    임베딩과 이미지는 응답에 쓰지 않는다. later 를 주면 later(함수, *인자) 로 넘겨 뒤로 미룬다.
     """
     if not _REPO_AVAILABLE or not (product.product_name or "").strip():
         return ProductResponse()
 
-    시작 = time.monotonic()
     product = product.model_copy(update={"brand": _브랜드(product.brand)})
     enriched = None
     db_product = find_existing(product)
@@ -132,8 +126,7 @@ def run(product: ExtractedProduct, later: Optional[Callable] = None) -> ProductR
         })
         # 검증 안 된 외부 URL을 넣으면 대부분 403으로 깨진다.
         # 실제로 받아본 뒤 Storage 사본 URL만 image_url에 남긴다.
-        늦음 = time.monotonic() - 시작 > _IMAGE_WAIT_LIMIT_S
-        (later if later and 늦음 else _바로)(_fill_image, new_id, product)
+        (later or _바로)(_fill_image, new_id, product)
         db_product = {"product_id": new_id}
         _save_enrichment(new_id, product, enriched, later)
     else:
