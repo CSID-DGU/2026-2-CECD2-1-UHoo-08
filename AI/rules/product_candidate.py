@@ -13,8 +13,13 @@ from typing import Any, Iterable
 from rules.product_types import product_types
 
 _최소_가격, _최대_가격 = 1_000, 500_000
-# 정가와 이 배수 밖으로 벌어진 판매가는 다른 구성(세트, 샘플)의 가격으로 본다
-_판매가_하한, _판매가_상한 = 0.3, 1.5
+# 정가의 이 배수보다 싼 판매가는 다른 구성(샘플, 낱장)의 가격으로 본다
+_판매가_하한 = 0.3
+# 브랜드 표기가 달라도 이름이 이만큼 길고 같으면 같은 상품으로 본다
+_긴_이름 = 10
+# 그 카테고리에 넣지 않을 상품의 이름에 있는 말
+_선케어_이름 = re.compile(r"선\s?(크림|스크린|스틱|쿠션|세럼|로션)|썬|업\s선(\s|$)", re.IGNORECASE)
+_몸_이름 = re.compile(r"바디|헤어|스크럽 워시")
 _피부타입 = ("건성", "지성", "복합", "민감")
 
 _괄호 = re.compile(r"\[[^\]]*\]|\([^)]*\)")
@@ -55,13 +60,13 @@ def _이름_열쇠들(이름: str) -> tuple[str, str]:
 
 
 def same_product(a: dict[str, Any], b: dict[str, Any]) -> bool:
-    """브랜드가 같고, 구성 표기와 앞에 붙은 브랜드를 뺀 이름이 같은지."""
-    if _남기기(a.get("brand") or "") != _남기기(b.get("brand") or ""):
-        return False
+    """구성 표기와 앞에 붙은 브랜드를 뺀 이름이 같은지. 브랜드가 다르면 긴 이름이 그대로 같아야 한다."""
     a_전체, a_뺀 = _이름_열쇠들(a.get("name") or "")
     b_전체, b_뺀 = _이름_열쇠들(b.get("name") or "")
     if not a_전체 or not b_전체:
         return False
+    if _남기기(a.get("brand") or "") != _남기기(b.get("brand") or ""):
+        return a_전체 == b_전체 and len(a_전체) >= _긴_이름
     return a_전체 == b_전체 or a_뺀 == b_전체 or a_전체 == b_뺀
 
 
@@ -87,7 +92,7 @@ def _판매처(옵션들: Any, 정가: int) -> list[dict[str, Any]]:
         if not isinstance(옵션, dict) or not 옵션.get("platform"):
             continue
         가격 = _가격(옵션.get("final_price") or 옵션.get("price"))
-        if 가격 and 정가 * _판매가_하한 <= 가격 <= 정가 * _판매가_상한:
+        if 가격 and 정가 * _판매가_하한 <= 가격 <= 정가:
             남은.append({**옵션, "final_price": 가격})
     return 남은
 
@@ -125,10 +130,12 @@ def check_candidate(
     product_type: str,
     choices: dict[str, tuple[str, ...]],
     keys: Iterable[str],
+    need_price: bool = True,
 ) -> tuple[dict[str, Any] | None, str | None]:
     """(다듬은 상품, None) 또는 (None, 버린 까닭).
 
     choices 는 특징 키마다 쓸 수 있는 값, keys 는 그 카테고리의 특징 키다.
+    가격을 뒤에서 다시 찾을 때는 need_price 를 False 로 주어 가격이 없어도 남긴다.
     """
     이름, 브랜드 = (raw.get(키) for 키 in ("name", "brand"))
     if not all(isinstance(값, str) and 값.strip() for 값 in (이름, 브랜드)):
@@ -136,6 +143,10 @@ def check_candidate(
     이름 = clean_name(이름)
     if not 이름:
         return None, "구성 표기뿐인 이름"
+    if category != "sun" and _선케어_이름.search(이름):
+        return None, "선케어 상품"
+    if _몸_이름.search(이름):
+        return None, "얼굴에 쓰는 상품이 아님"
     특징 = raw.get("feature_json")
     if not isinstance(특징, dict):
         return None, "특징 없음"
@@ -143,11 +154,11 @@ def check_candidate(
     if product_type not in 종류들:
         return None, f"찾는 종류가 아님 ({', '.join(종류들) or '종류 모름'})"
     정가 = _가격(raw.get("original_price"))
-    if 정가 is None:
+    if 정가 is None and need_price:
         return None, "정가를 확인하지 못함"
     # 판매가를 숫자로 읽는 화면이 있어, 하나도 모르면 넣지 않는다
-    판매처 = _판매처(raw.get("price_options"), 정가)
-    if not 판매처:
+    판매처 = _판매처(raw.get("price_options"), 정가) if 정가 else []
+    if not 판매처 and need_price:
         return None, "판매가를 확인하지 못함"
 
     다듬은_특징 = _특징(특징, choices, [키 for 키 in keys if 키 != "product_type"])

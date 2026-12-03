@@ -119,5 +119,35 @@ def test_상품명에서_호수와_구성_표기를_뺀다(이름, 남은):
     assert _검사(name=이름)[0]["name"] == 남은
 
 
+def test_브랜드_표기가_달라도_긴_이름이_같으면_같은_상품이다():
+    이름 = "루미르 라이트 온 아이즈 섀도우 팔레트"
+    assert same_product(_상품("LUMIR", 이름), _상품("LUMMIR", 이름))
+
+
+@pytest.mark.parametrize("이름, 까닭", [
+    ("맑은 어성초 진정 수분 톤업 선크림", "선케어"),
+    ("브라이트닝 업 선 플러스", "선케어"),
+    ("도브 바디 스크럽", "얼굴에"),
+])
+def test_다른_쓰임의_상품은_버린다(이름, 까닭):
+    assert 까닭 in _검사(name=이름)[1]
+
+
+def test_선케어_카테고리의_선_제품은_버리지_않는다():
+    상품, _ = check_candidate(
+        _후보(name="워터 선젤 선크림", feature_json={"product_type": "선젤"}), "sun", "선젤", {}, ["product_type"])
+    assert 상품
+
+
+def test_정가보다_비싼_판매가는_뺀다():
+    assert "판매가" in _검사(price_options=[{"platform": "올리브영", "final_price": 18100}])[1]
+
+
+def test_가격을_뒤에서_찾을_때는_가격이_없어도_남긴다():
+    상품, _ = check_candidate(
+        _후보(original_price=None, price_options=None), "eye", "마스카라", _허용값, _키들, need_price=False)
+    assert 상품["original_price"] is None
+
+
 def test_구성_표기뿐인_이름은_버린다():
     assert "구성 표기" in _검사(name="(1+1 기획)")[1]

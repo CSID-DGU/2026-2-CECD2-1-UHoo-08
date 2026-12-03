@@ -118,7 +118,7 @@ def _make_type_search_prompt(
     """한 종류의 판매 상품을 글로 받는 프롬프트."""
     prompt = (
         f"올리브영에서 현재 판매 중인 인기 {CATEGORY_NAMES[category]} 가운데 {product_type} 제품 {limit}개를 "
-        f"웹에서 검색해 정리하라. {product_type}이 아닌 제품은 넣지 마라. 브랜드를 고르게 섞어라. "
+        f"웹에서 검색해 정리하라. {product_type}이 아닌 제품은 넣지 마라. 얼굴에 쓰는 제품만 넣고 바디, 헤어 제품은 빼라. 브랜드를 고르게 섞어라. "
         "같은 제품의 용량, 색상, 기획 세트는 하나로 보고, 제품명과 가격은 본품 하나를 기준으로 적어라. "
         "제품마다 정확한 제품명, 브랜드, 정가, 올리브영, 쿠팡, 네이버쇼핑 판매가, 평점, 리뷰 수, "
         "후기에서 반복되는 의견, 주요 성분, 제품 특징을 적어라. 확인하지 못한 값은 확인 못 함이라고 적어라."
@@ -134,7 +134,8 @@ def _make_type_rule(category: str, product_type: str, brands: Iterable[str]) -> 
         f"{_정리_규칙} {product_type} 제품만 넣는다. "
         '제품마다 "key_ingredient" 를 주요 성분 이름 배열로 적고, 검색한 내용에 없으면 null 로 둔다. '
         "image_url 은 null 로 둔다. 특징도 검색한 내용에서 알 수 있는 값만 쓰고 모르면 null 로 둔다. "
-        f"아래에 있는 브랜드는 그 표기 그대로 쓴다: {', '.join(sorted(set(brands)))}"
+        "brand 는 그 제품의 실제 브랜드다. 같은 브랜드가 아래에 있을 때만 그 표기를 쓰고, "
+        f"없으면 다른 브랜드로 바꾸지 말고 실제 브랜드를 쓴다: {', '.join(sorted(set(brands)))}"
     )
 
 
@@ -198,7 +199,8 @@ def find_by_type(
         dropped.append({"name": raw.get("name"), "brand": raw.get("brand"), "reason": reason})
 
     for raw in raws:
-        product, reason = check_candidate(raw, category, product_type, choices, keys)
+        # 가격은 뒤에서 하나씩 다시 찾으므로 아직 없어도 된다
+        product, reason = check_candidate(raw, category, product_type, choices, keys, need_price=False)
         if product:
             duplicate = find_duplicate(product, [*known, *(p for _, p in passed)])
             if duplicate:

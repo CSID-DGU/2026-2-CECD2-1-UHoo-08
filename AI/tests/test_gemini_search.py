@@ -181,3 +181,12 @@ def test_자세히_찾은_값이_어긋나면_버린다(monkeypatch):
     있는 = {"brand": "CLIO", "name": "킬래쉬 마스카라", "feature_json": {}}
     결과 = product_crawler.find_by_type("eye", "마스카라", 5, [있는])
     assert not 결과["products"] and "판매가" in 결과["dropped"][-1]["reason"]
+
+
+def test_앞에서_가격을_못_찾아도_자세히_찾은_가격으로_채운다(monkeypatch):
+    목록 = '{"products": [{"name": "새 마스카라", "brand": "ETUDE", "feature_json": {"product_type": "마스카라"}}]}'
+    자세히 = '{"products": [{"original_price": 13000, "price_options": [{"platform": "쿠팡", "final_price": 9900}]}]}'
+    client = _모델(_답("글", 출처=1), _답(목록), _답("글", 출처=1), _답(자세히))
+    monkeypatch.setattr(product_crawler, "genai", NS(Client=lambda **_: client))
+    [상품] = product_crawler.find_by_type("eye", "마스카라", 5, [])["products"]
+    assert 상품["original_price"] == 13000
