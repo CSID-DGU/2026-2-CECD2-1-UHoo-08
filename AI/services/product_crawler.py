@@ -161,6 +161,13 @@ _DETAIL_RULE = (
 )
 
 
+def _has_value(key: str, value: Any) -> bool:
+    """자세히 찾은 값이 있는지. 리뷰 수만 0 이 있을 수 있고, 다른 값의 0 과 빈 목록은 모르는 값이다."""
+    if key == "review_count" and value == 0:
+        return not isinstance(value, bool)
+    return bool(value)
+
+
 def _look_up(client: Any, product: Dict[str, Any]) -> Dict[str, Any]:
     """상품 하나를 다시 찾아 확인한 가격, 평점, 성분. 여러 상품을 한 번에 찾으면 이 값들이 빠진다.
 
@@ -170,7 +177,7 @@ def _look_up(client: Any, product: Dict[str, Any]) -> Dict[str, Any]:
         found = search_text(client, build_search_prompt(product["name"], product["brand"], "", "", ""))
         rows = _parse_response(organize(client, _DETAIL_PROMPT.format(**product), found, _DETAIL_RULE))
         row = rows[0] if rows else {}
-        return {key: row[key] for key in _DETAIL_KEYS if row.get(key)}
+        return {key: row[key] for key in _DETAIL_KEYS if _has_value(key, row.get(key))}
     except Exception as e:
         print(f"[크롤러] 자세히 찾기 실패 {product['name']}: {type(e).__name__}")
         return {}

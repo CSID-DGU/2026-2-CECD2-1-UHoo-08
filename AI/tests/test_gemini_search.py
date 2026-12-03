@@ -196,3 +196,24 @@ def test_상품마다_성분을_다시_찾는다(monkeypatch):
     client = _모델(_답("글", 출처=1), _답('{"products": [{"key_ingredient": ["판테놀", " "]}]}'))
     monkeypatch.setattr(product_crawler, "genai", NS(Client=lambda **_: client))
     assert product_crawler.find_ingredients([{"brand": "B", "name": "N"}]) == [["판테놀"]]
+
+
+@pytest.mark.parametrize("자세히, 남은", [
+    ('"review_count": 0', {"review_count": 0}),
+    ('"review_count": null', {}),
+    ('"review_count": false', {}),
+    # 0 이 올 수 없는 값은 모르는 값이다. 앞에서 찾은 값을 지우지 않는다
+    ('"average_score": 0, "original_price": 0, "price_options": [], "key_ingredient": []', {}),
+])
+def test_자세히_찾은_값에서_리뷰_수_0은_남기고_모르는_값은_뺀다(자세히, 남은):
+    client = _모델(_답("글", 출처=1), _답('{"products": [{%s}]}' % 자세히))
+    assert product_crawler._look_up(client, {"brand": "B", "name": "N"}) == 남은
+
+
+def test_자세히_찾은_리뷰_수_0으로_바꾼다(monkeypatch):
+    목록 = _마스카라.replace('"original_price"', '"review_count": 120, "original_price"')
+    client = _모델(_답("글", 출처=1), _답(목록), _답("글", 출처=1), _답('{"products": [{"review_count": 0}]}'))
+    monkeypatch.setattr(product_crawler, "genai", NS(Client=lambda **_: client))
+    있는 = {"brand": "CLIO", "name": "킬래쉬 마스카라", "feature_json": {}}
+    [상품] = product_crawler.find_by_type("eye", "마스카라", 5, [있는])["products"]
+    assert 상품["review_count"] == 0
