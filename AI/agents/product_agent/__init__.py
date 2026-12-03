@@ -9,6 +9,22 @@ def _바로(함수: Callable, *인자) -> None:
     함수(*인자)
 
 
+def _fill_image(product_id: str, product: ExtractedProduct, enriched: Optional[dict] = None) -> None:
+    """판매 페이지의 이미지를 찾아 저장한다. 실패해도 인식은 그대로 진행한다.
+
+    NFC 로 읽은 판매 페이지의 이미지를 먼저 쓰고, 없으면 보강에서 찾은 주소를 쓴다.
+    """
+    try:
+        ensure_product_image(
+            product_id,
+            product.brand or "",
+            product.product_name or "",
+            hint_url=product.image_url or (enriched or {}).get("image_url"),
+        )
+    except Exception as e:
+        print(f"[product_agent] 이미지 확보 실패 {product_id}: {e}")
+
+
 def _embed_and_save(product_id: str, category: str, feature_json: dict) -> None:
     """feature_json → bge-m3 임베딩 → product_embeddings 저장. 실패해도 무시."""
     try:
@@ -48,10 +64,11 @@ def run(product: ExtractedProduct, later: Optional[Callable] = None) -> ProductR
     2. stale(6h 초과)이거나 신규이면 Gemini로 가격·리뷰 보강
     3. ProductResponse 반환
 
-    임베딩은 응답에 쓰지 않는다. later 를 주면 later(함수, *인자) 로 넘겨 뒤로 미룬다.
+    임베딩과 있던 상품의 빈 이미지는 응답에 쓰지 않는다. later 를 주면 later(함수, *인자) 로 넘겨 뒤로 미룬다.
     """
     db_product = None
     needs_enrich = True
+    needs_image = False
 
     if _REPO_AVAILABLE:
         db_product = find_by_name_brand(
@@ -60,6 +77,7 @@ def run(product: ExtractedProduct, later: Optional[Callable] = None) -> ProductR
         )
         if db_product:
             needs_enrich = is_stale(db_product["product_id"])
+            needs_image = not db_product.get("image_url")
 
     enriched = None
     if needs_enrich:
@@ -82,20 +100,16 @@ def run(product: ExtractedProduct, later: Optional[Callable] = None) -> ProductR
                 })
                 # 검증 안 된 외부 URL을 넣으면 대부분 403으로 깨진다.
                 # 실제로 받아본 뒤 Storage 사본 URL만 image_url에 남긴다.
-                try:
-                    ensure_product_image(
-                        new_id,
-                        product.brand or "",
-                        product.product_name or "",
-                        hint_url=enriched.get("image_url") or getattr(product, "image_url", None),
-                    )
-                except Exception as e:
-                    print(f"[product_agent] 이미지 확보 실패 {new_id}: {e}")
+                _fill_image(new_id, product, enriched)
                 db_product = {"product_id": new_id}
                 save_enriched(new_id, enriched, later)
                 feature_json = enriched.get("product_features")
                 if feature_json and category_val:
                     (later or _바로)(_embed_and_save, new_id, category_val, feature_json)
+
+    # 있던 상품의 이미지는 바꾸지 않고, 비어 있을 때만 채운다
+    if needs_image:
+        (later or _바로)(_fill_image, db_product["product_id"], product, enriched)
 
     # 가격·리뷰·성분 결정: DB 캐시 우선, 없으면 Gemini 결과
     if db_product and not needs_enrich:

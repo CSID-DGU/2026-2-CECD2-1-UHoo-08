@@ -13,7 +13,7 @@ def find_by_name_brand(name: str, brand: str) -> Optional[dict]:
     res = (
         sb.table("products")
         .select(
-            "product_id, name, brand, category, original_price, "
+            "product_id, name, brand, category, image_url, original_price, "
             "lowest_price, savings, stores, review_summary, "
             "average_score, review_count, skin_type_satisfaction, "
             "feature_json, last_updated_at"
@@ -56,6 +56,7 @@ def find_by_name_brand(name: str, brand: str) -> Optional[dict]:
         "name": row["name"],
         "brand": row["brand"],
         "category": row["category"],
+        "image_url": row.get("image_url"),
         "original_price": row.get("original_price"),
         "price_data": price_data,
         "review_summary": review_summary,
