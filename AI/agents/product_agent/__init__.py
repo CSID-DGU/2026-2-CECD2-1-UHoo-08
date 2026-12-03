@@ -59,6 +59,7 @@ try:
         is_stale,
         save_enriched,
         save_new_product,
+        save_oliveyoung_url,
     )
     from services.product_image import ensure_product_image
     _REPO_AVAILABLE = True
@@ -138,6 +139,10 @@ def run(product: ExtractedProduct, later: Optional[Callable] = None) -> ProductR
             if enriched is None:
                 enriched = enrich_product(product)
             _save_enrichment(db_product["product_id"], product, enriched, later)
+        else:
+            url = product.official_url or (enriched or {}).get("oliveyoung_url")
+            if url:
+                save_oliveyoung_url(db_product["product_id"], url)
 
     # 있던 상품의 이미지는 바꾸지 않고, 비어 있을 때만 채운다
     if needs_image:

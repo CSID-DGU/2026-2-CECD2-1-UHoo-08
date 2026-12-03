@@ -72,3 +72,39 @@ def test_NFC_로_읽은_상품_주소를_저장한다(monkeypatch):
     monkeypatch.setattr(product_agent, "save_enriched", lambda _, 값, __: 저장한.append(값))
     product_agent._save_enrichment("p1", ExtractedProduct(official_url=_상품), {}, None)
     assert 저장한 == [{"oliveyoung_url": _상품}]
+
+
+@pytest.mark.parametrize("저장된, 저장할", [
+    ([{"storeName": "올리브영", "price": 1}, {"storeName": "쿠팡", "price": 2}],
+     [{"storeName": "올리브영", "price": 1, "purchaseUrl": _상품}, {"storeName": "쿠팡", "price": 2}]),
+    ([{"storeName": "올리브영", "price": 1, "purchaseUrl": _상품}], None),
+    ([{"storeName": "쿠팡", "price": 2}], None),
+    (None, None),
+])
+def test_구매_주소만_더하고_가격과_갱신_시각은_그대로_둔다(monkeypatch, 저장된, 저장할):
+    sb = MagicMock()
+    sb.table().select().eq().limit().execute.return_value.data = [{"stores": 저장된}]
+    monkeypatch.setattr(product_repository, "get_supabase", lambda: sb)
+    product_repository.save_oliveyoung_url("p1", _상품)
+    if 저장할 is None:
+        sb.table().update.assert_not_called()
+    else:
+        sb.table().update.assert_called_once_with({"stores": 저장할})
+
+
+@pytest.mark.parametrize("값, 보강, 처음부터_있다, 주소", [
+    ({"official_url": _상품}, {}, True, _상품),
+    ({}, {"official_name": "아넷사 젤", "oliveyoung_url": _상품}, False, _상품),
+    ({}, {}, True, None),
+])
+def test_최신_상품이어도_확인한_구매_주소는_저장한다(monkeypatch, 값, 보강, 처음부터_있다, 주소):
+    있던 = {"product_id": "p1", "name": "아넷사 젤", "brand": "ANESSA", "category": "sun", "image_url": "u"}
+    저장한 = []
+    monkeypatch.setattr(product_agent, "_REPO_AVAILABLE", True)
+    monkeypatch.setattr(product_agent, "find_existing", lambda p: 있던 if 처음부터_있다 or p.official_name else None)
+    monkeypatch.setattr(product_agent, "is_stale", lambda _: False)
+    monkeypatch.setattr(product_agent, "enrich_product", lambda *_, **__: 보강)
+    monkeypatch.setattr(product_agent, "save_enriched", lambda *_: pytest.fail("가격을 다시 저장했다"))
+    monkeypatch.setattr(product_agent, "save_oliveyoung_url", lambda *인자: 저장한.append(인자))
+    product_agent.run(ExtractedProduct(product_name="Tone Up", brand="ANESSA", **값))
+    assert 저장한 == ([("p1", 주소)] if 주소 else [])

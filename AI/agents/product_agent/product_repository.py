@@ -8,6 +8,7 @@ from rules import name_matching
 from rules.product_candidate import find_duplicate
 
 _STALE_HOURS = 6
+_OLIVE_YOUNG = "올리브영"
 
 _COLUMNS = (
     "product_id, name, brand, category, image_url, original_price, "
@@ -145,15 +146,30 @@ def save_new_product(product: dict) -> str:
     return res.data[0]["product_id"]
 
 
-def _saved_urls(product_id: str) -> dict[str, str]:
-    """이미 저장한 판매처 이름 → 구매 주소. 가격을 새로 읽어도 주소는 지킨다."""
+def _saved_stores(product_id: str) -> list[dict]:
     res = get_supabase().table("products").select("stores").eq("product_id", product_id).limit(1).execute()
     stores = next((row.get("stores") for row in res.data or []), None)
+    return stores if isinstance(stores, list) else []
+
+
+def _saved_urls(product_id: str) -> dict[str, str]:
+    """이미 저장한 판매처 이름 → 구매 주소. 가격을 새로 읽어도 주소는 지킨다."""
     return {
         store["storeName"]: store["purchaseUrl"]
-        for store in (stores if isinstance(stores, list) else [])
+        for store in _saved_stores(product_id)
         if store.get("storeName") and store.get("purchaseUrl")
     }
+
+
+def save_oliveyoung_url(product_id: str, url: str) -> None:
+    """저장된 올리브영 판매처에 구매 주소만 더한다. 가격과 갱신 시각은 그대로 둔다."""
+    stores = _saved_stores(product_id)
+    updated = [
+        {**store, "purchaseUrl": url} if store.get("storeName") == _OLIVE_YOUNG else store
+        for store in stores
+    ]
+    if updated != stores:
+        get_supabase().table("products").update({"stores": updated}).eq("product_id", product_id).execute()
 
 
 def save_enriched(product_id: str, enriched: dict, later: Optional[Callable] = None) -> None:
@@ -173,7 +189,7 @@ def save_enriched(product_id: str, enriched: dict, later: Optional[Callable] = N
 
     urls = _saved_urls(product_id)
     if enriched.get("oliveyoung_url"):
-        urls["올리브영"] = enriched["oliveyoung_url"]
+        urls[_OLIVE_YOUNG] = enriched["oliveyoung_url"]
 
     best_platform = best.get("platform", "")
     stores = [
