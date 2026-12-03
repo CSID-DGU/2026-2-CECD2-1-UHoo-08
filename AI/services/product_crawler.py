@@ -20,7 +20,7 @@ from config import settings
 from db.supabase_client import get_supabase
 from prompts.gemini_extraction import FEATURE_SCHEMAS, build_search_prompt
 from prompts.product_types_text import PRODUCT_TYPE_RULE, category_label
-from rules.product_candidate import check_candidate, find_duplicate
+from rules.product_candidate import check_candidate, clean_list, find_duplicate
 from rules.product_types import CATEGORY_NAMES, CATEGORY_TYPES, product_types
 from services.gemini_search import organize, search_text
 from services.product_image import ensure_product_image, fetch_image, store_image
@@ -140,9 +140,10 @@ def _make_type_rule(category: str, product_type: str, brands: Iterable[str]) -> 
 
 
 _LOOK_UP_WORKERS = 4
-_DETAIL_KEYS = ("original_price", "price_options", "average_score", "review_count", "skin_type_satisfaction")
+_DETAIL_KEYS = ("original_price", "price_options", "average_score", "review_count",
+                "skin_type_satisfaction", "key_ingredient")
 
-_DETAIL_PROMPT = """아래 제품의 가격과 평점을 JSON 으로 정리하라. 설명 없이 JSON 만 출력하라.
+_DETAIL_PROMPT = """아래 제품의 가격, 평점, 주요 성분을 JSON 으로 정리하라. 설명 없이 JSON 만 출력하라.
 제품: {brand} {name}
 
 {{"products": [{{
@@ -150,7 +151,8 @@ _DETAIL_PROMPT = """아래 제품의 가격과 평점을 JSON 으로 정리하�
   "price_options": [{{"platform": "올리브영 | 쿠팡 | 네이버쇼핑", "price": 숫자, "shipping_fee": 숫자, "final_price": 숫자}}],
   "average_score": 올리브영 평점(5점 만점, 소수점 1자리),
   "review_count": 올리브영 리뷰 수(숫자),
-  "skin_type_satisfaction": {{"skinType": "건성 | 지성 | 복합 | 민감", "satisfactionPercent": 숫자}}
+  "skin_type_satisfaction": {{"skinType": "건성 | 지성 | 복합 | 민감", "satisfactionPercent": 숫자}},
+  "key_ingredient": ["주요 성분 이름"]
 }}]}}"""
 
 _DETAIL_RULE = (
@@ -160,7 +162,7 @@ _DETAIL_RULE = (
 
 
 def _look_up(client: Any, product: Dict[str, Any]) -> Dict[str, Any]:
-    """상품 하나를 다시 찾아 확인한 가격과 평점. 여러 상품을 한 번에 찾으면 이 값들이 빠진다.
+    """상품 하나를 다시 찾아 확인한 가격, 평점, 성분. 여러 상품을 한 번에 찾으면 이 값들이 빠진다.
 
     찾지 못하면 빈 값이고, 앞에서 찾은 값을 그대로 쓴다.
     """
@@ -222,6 +224,16 @@ def find_by_type(
             else:
                 drop(raw, reason)
     return {"products": products, "dropped": dropped}
+
+
+def find_ingredients(products: List[Dict[str, Any]]) -> List[List[str] | None]:
+    """상품마다 다시 찾은 주요 성분. 찾지 못하면 None."""
+    client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    with ThreadPoolExecutor(max_workers=_LOOK_UP_WORKERS) as executor:
+        return [
+            clean_list(detail.get("key_ingredient"))
+            for detail in executor.map(lambda p: _look_up(client, p), products)
+        ]
 
 
 # ── DB 저장 ────────────────────────────────────────────────────────────────

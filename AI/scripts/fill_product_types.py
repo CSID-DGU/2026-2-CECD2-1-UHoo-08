@@ -5,6 +5,7 @@
 
     find   웹에서 종류별로 찾아 미리보기에 남긴다. DB 는 읽기만 한다.
            다시 실행하면 목표보다 모자란 만큼만 더 찾는다
+    ingredients  미리보기의 상품 중 성분이 빈 상품의 성분을 다시 찾는다
     show   미리보기의 상품을 보여 준다
     save   미리보기의 상품을 이미지, 임베딩과 함께 저장한다. 이미 있는 상품은 건너뛴다
 
@@ -29,7 +30,7 @@ from db.supabase_client import get_supabase
 from rules.product_candidate import find_duplicate
 from services.embedding_service import EmbeddingService
 from services.feature_text_builder import build_product_text
-from services.product_crawler import _build_stores, find_by_type
+from services.product_crawler import _build_stores, find_by_type, find_ingredients
 from services.product_image import fetch_image, store_image
 from services.review_chunker import chunk_review
 
@@ -124,6 +125,21 @@ def find(targets: list[tuple[str, str]], limit: int | None = None) -> None:
             known += new
             _write(category, product_type, data)
         print(f"{category} {product_type}: {len(data['products'])}/{goal}")
+
+
+def ingredients(targets: list[tuple[str, str]]) -> None:
+    for category, product_type in targets:
+        data = _read(category, product_type)
+        empty = [p for p in data["products"] if not p["feature_json"].get("key_ingredient")]
+        if not empty:
+            continue
+        filled = 0
+        for product, found in zip(empty, find_ingredients(empty)):
+            if found:
+                product["feature_json"]["key_ingredient"] = found
+                filled += 1
+        _write(category, product_type, data)
+        print(f"{category} {product_type}: 성분 {filled}/{len(empty)}")
 
 
 def show(targets: list[tuple[str, str]]) -> None:
@@ -226,7 +242,7 @@ def save(targets: list[tuple[str, str]], confirm=input) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="상품이 없는 제품 종류에 상품을 채운다")
-    parser.add_argument("command", choices=["find", "show", "save"])
+    parser.add_argument("command", choices=["find", "ingredients", "show", "save"])
     parser.add_argument("--category", choices=list(TARGETS))
     parser.add_argument("--type", help="제품 종류 하나")
     parser.add_argument("--limit", type=int, help="find 에서 종류마다 채울 수. 없으면 정해 둔 수")
@@ -237,6 +253,8 @@ def main() -> None:
         parser.error("채울 목록에 없는 종류입니다")
     if args.command == "find":
         find(targets, args.limit)
+    elif args.command == "ingredients":
+        ingredients(targets)
     elif args.command == "show":
         show(targets)
     else:

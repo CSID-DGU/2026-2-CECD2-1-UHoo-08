@@ -19,6 +19,7 @@ _판매가_하한 = 0.3
 _긴_이름 = 10
 # 그 카테고리에 넣지 않을 상품의 이름에 있는 말
 _선케어_이름 = re.compile(r"선\s?(크림|스크린|스틱|쿠션|세럼|로션)|썬|업\s선(\s|$)", re.IGNORECASE)
+_모르는_브랜드 = ("n/a", "na", "none", "null", "unknown", "-", "모름", "확인 못 함")
 _몸_이름 = re.compile(r"바디|헤어|스크럽 워시")
 _피부타입 = ("건성", "지성", "복합", "민감")
 
@@ -104,7 +105,8 @@ def _만족도(값: Any) -> dict[str, Any] | None:
     return {"skinType": 값["skinType"], "satisfactionPercent": 퍼센트} if 퍼센트 is not None else None
 
 
-def _목록(값: Any) -> list[str] | None:
+def clean_list(값: Any) -> list[str] | None:
+    """빈 값과 겹치는 값을 뺀 글자 목록. 남는 것이 없으면 None."""
     if not isinstance(값, list):
         return None
     이름들 = [하나.strip() for 하나 in 값 if isinstance(하나, str) and 하나.strip()]
@@ -117,7 +119,7 @@ def _특징(특징: dict[str, Any], 허용값: dict[str, tuple[str, ...]], 키�
     for 키 in 키들:
         값 = 특징.get(키)
         if isinstance(값, list):
-            값 = _목록(값)
+            값 = clean_list(값)
         if 값 is None or (키 in 허용값 and 값 not in 허용값[키]):
             continue
         결과[키] = 값
@@ -140,6 +142,8 @@ def check_candidate(
     이름, 브랜드 = (raw.get(키) for 키 in ("name", "brand"))
     if not all(isinstance(값, str) and 값.strip() for 값 in (이름, 브랜드)):
         return None, "이름이나 브랜드 없음"
+    if 브랜드.strip().casefold() in _모르는_브랜드:
+        return None, "브랜드를 모름"
     이름 = clean_name(이름)
     if not 이름:
         return None, "구성 표기뿐인 이름"
@@ -163,7 +167,7 @@ def check_candidate(
 
     다듬은_특징 = _특징(특징, choices, [키 for 키 in keys if 키 != "product_type"])
     다듬은_특징["product_type"] = 종류들[0] if len(종류들) == 1 else 종류들
-    성분 = _목록(raw.get("key_ingredient")) or _목록(특징.get("key_ingredient"))
+    성분 = clean_list(raw.get("key_ingredient")) or clean_list(특징.get("key_ingredient"))
     if 성분:
         다듬은_특징["key_ingredient"] = 성분
     리뷰_수 = _수(raw.get("review_count"), 0, 10_000_000)

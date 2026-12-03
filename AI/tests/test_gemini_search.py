@@ -190,3 +190,9 @@ def test_앞에서_가격을_못_찾아도_자세히_찾은_가격으로_채운�
     monkeypatch.setattr(product_crawler, "genai", NS(Client=lambda **_: client))
     [상품] = product_crawler.find_by_type("eye", "마스카라", 5, [])["products"]
     assert 상품["original_price"] == 13000
+
+
+def test_상품마다_성분을_다시_찾는다(monkeypatch):
+    client = _모델(_답("글", 출처=1), _답('{"products": [{"key_ingredient": ["판테놀", " "]}]}'))
+    monkeypatch.setattr(product_crawler, "genai", NS(Client=lambda **_: client))
+    assert product_crawler.find_ingredients([{"brand": "B", "name": "N"}]) == [["판테놀"]]

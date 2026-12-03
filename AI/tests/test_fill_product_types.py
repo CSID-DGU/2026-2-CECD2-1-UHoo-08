@@ -124,3 +124,15 @@ def test_임베딩_저장이_실패하면_방금_넣은_상품을_지우고_다�
     넣은 = [호출.args[0] for 호출 in sb.표들["products"].insert.call_args_list]
     assert [행["name"] for 행 in 넣은] == ["가", "나"]
     sb.표들["products"].delete.return_value.eq.assert_called_once_with("product_id", 넣은[0]["product_id"])
+
+
+def test_성분이_빈_상품만_성분을_채운다(monkeypatch):
+    있는 = _상품("가", feature_json={"product_type": "마스카라", "key_ingredient": ["판테놀"]})
+    fill._write("eye", "마스카라", {"products": [있는, _상품("나"), _상품("다")], "dropped": []})
+    받은 = []
+    monkeypatch.setattr(
+        fill, "find_ingredients", lambda 상품들: 받은.extend(p["name"] for p in 상품들) or [["비오틴"], None])
+    fill.ingredients(_마스카라)
+    assert 받은 == ["나", "다"]
+    assert [p["feature_json"].get("key_ingredient") for p in fill._read("eye", "마스카라")["products"]] == [
+        ["판테놀"], ["비오틴"], None]

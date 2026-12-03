@@ -60,6 +60,7 @@ def test_맞는_상품은_브랜드를_대문자로_바꿔_남긴다():
 
 @pytest.mark.parametrize("바꿀, 까닭", [
     ({"name": " "}, "이름이나 브랜드"),
+    ({"brand": "N/A"}, "브랜드를 모름"),
     ({"feature_json": None}, "특징 없음"),
     ({"feature_json": {"product_type": "아이라이너"}}, "찾는 종류가 아님"),
     ({"feature_json": {"product_type": None}}, "종류 모름"),
