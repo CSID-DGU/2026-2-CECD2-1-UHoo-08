@@ -385,16 +385,36 @@ async def test_조건_수정_재정렬도_브랜드를_지킨다(대역):
 
 
 @pytest.mark.asyncio
-async def test_이전_결과가_브랜드_없이_찾은_것이면_재정렬도_브랜드_없이_거른다(대역):
-    대역({}, _메타("p1", "p2", brand="HERA"))
+async def test_재정렬에서_브랜드_후보가_다_빠지면_브랜드_없이_새로_찾는다(대역, 성분_부품):
+    """이전 후보는 그 브랜드 상품뿐이라 다시 걸러도 빈다."""
+    메타 = {**_메타("p1", brand="DR.G"), **_메타("p2", "p3", brand="HERA")}
+    기록 = 대역({("닥터지 크림", "skincare"): _찾은(("p1", 0.9), ("p2", 0.8), ("p3", 0.7))}, 메타)
 
     나옴 = await 노드.retrieve({
-        **_브랜드_질의(), "scenario": "S7_REFINE", "refine_mode": "RERANK",
-        "candidates": [{"product_id": "p1", "similarity": 0.9}, {"product_id": "p2", "similarity": 0.8}],
+        **_브랜드_질의(exclude_ingredients=["레티놀"]),
+        "scenario": "S7_REFINE", "refine_mode": "RERANK",
+        "candidates": [{"product_id": "p1", "similarity": 0.9}],
     })
 
-    assert [후보["product_id"] for 후보 in 나옴["candidates"]] == ["p1", "p2"]
+    assert [개수 for _, _, 개수 in 기록["검색"]] == [노드.브랜드_검색_수, 노드.기본_검색_수]
+    assert [후보["product_id"] for 후보 in 나옴["candidates"]] == ["p2", "p3"]
     assert 나옴["brand_fallback"] == "DR.G"
+    assert 나옴["query_spec"]["brand"] is None
+
+
+@pytest.mark.asyncio
+async def test_재정렬에서_다_빠져도_그_브랜드의_다른_상품이_있으면_브랜드를_지킨다(대역, 성분_부품):
+    메타 = _메타("p1", "p2", brand="DR.G")
+    대역({("닥터지 크림", "skincare"): _찾은(("p1", 0.9), ("p2", 0.8))}, 메타)
+
+    나옴 = await 노드.retrieve({
+        **_브랜드_질의(exclude_ingredients=["레티놀"]),
+        "scenario": "S7_REFINE", "refine_mode": "RERANK",
+        "candidates": [{"product_id": "p1", "similarity": 0.9}],
+    })
+
+    assert [후보["product_id"] for 후보 in 나옴["candidates"]] == ["p2"]
+    assert "brand_fallback" not in 나옴
 
 
 @pytest.mark.asyncio

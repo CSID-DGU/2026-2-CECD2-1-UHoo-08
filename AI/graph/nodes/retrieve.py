@@ -9,7 +9,8 @@ WRITES: candidates, product_meta, intent_vector, budget_overflow, brand_fallback
     기본      질의 문장을 임베딩해 상품 임베딩과 가까운 것을 찾는다
     환경      기본과 같다. 요즘 환경에 필요한 기능을 검색 문장에 더한다(거르지는 않는다)
     재정렬    조건 수정에서 이전 후보를 다시 줄 세울 때다. 새로 찾지 않고 바뀐 질의로
-              임베딩만 다시 만든 뒤 필터를 다시 건다
+              임베딩만 다시 만든 뒤 필터를 다시 건다. 브랜드로 찾은 이전 후보가 다 빠지면
+              기본으로 새로 찾는다
     칸별      예산 세트다. 칸마다 따로 찾는다. 칸 가격 상한은 걸지 않는다(조합은 Bundle 이 정한다)
     홈        홈 환경 추천이다. 보유 제품이 덮지 못한 기능마다 찾는다
 
@@ -218,14 +219,13 @@ async def _재정렬(state: GraphState, spec: QuerySpec) -> dict:
         for 후보 in state.get("candidates") or []
     ]
     후보들, 메타 = await _거르기(이전, state.get("product_meta") or {}, spec, 기본_남길_수)
-    뺀: dict = {}
     if spec.brand and not 후보들 and not await _예산만_걸렸나(state, spec, 이전, 메타):
-        # 이전 결과가 브랜드를 빼고 찾은 것이었다. 이번에도 브랜드 없이 거른다
-        spec, 뺀 = _브랜드_빼기(spec)
-        후보들, 메타 = await _거르기(이전, 메타, spec, 기본_남길_수)
+        # 이전 후보는 그 브랜드 상품뿐이라 브랜드를 빼고 다시 걸러도 빈다. 새로 찾는다.
+        # 이전 후보에 없던 그 브랜드 상품이 있을 수 있어 브랜드부터 찾는다
+        return await _기본(state, spec)
     후보들, 메타, 채운 = await _예산_밖_채우기(state, spec, 벡터, 후보들, 메타)
     return {"candidates": 후보들, "product_meta": 메타, "intent_vector": 벡터,
-            "budget_overflow": 채운, **뺀}
+            "budget_overflow": 채운}
 
 
 async def _칸별(state: GraphState, spec: QuerySpec, 칸들: list[dict]) -> dict:
