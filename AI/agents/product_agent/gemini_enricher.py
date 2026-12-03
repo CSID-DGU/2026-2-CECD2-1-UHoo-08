@@ -46,6 +46,16 @@ _RETRY_TEMPERATURES = (0.0, 0.4, 0.8)
 # 정식 상품명을 확인하지 못했을 때 검색하는 횟수. BE 가 30초만 기다려 더 늘리지 않는다
 _NAME_SEARCHES = 2
 
+# 검색에 넣는 포장 글자의 한도. 포장 문구가 많은 사진은 글자가 끝없이 길다
+_MAX_PACKAGE_TEXTS = 20
+_MAX_PACKAGE_CHARS = 300
+
+
+def _package_text(product: ExtractedProduct) -> str:
+    """포장에서 읽은 글자의 앞부분. 읽은 글자가 없으면 상품명."""
+    texts = [text.strip() for text in product.detected_objects if text.strip()]
+    return ", ".join(texts[:_MAX_PACKAGE_TEXTS])[:_MAX_PACKAGE_CHARS] or product.product_name or ""
+
 
 def enrich_product(product: ExtractedProduct, need_official_name: bool = False) -> dict:
     """
@@ -80,8 +90,7 @@ def enrich_product(product: ExtractedProduct, need_official_name: bool = False) 
     )
 
     if need_official_name:
-        package_text = ", ".join(product.detected_objects) or product.product_name or ""
-        search_prompt = ask_official_name(search_prompt, package_text)
+        search_prompt = ask_official_name(search_prompt, _package_text(product))
 
     # 검색하지 않고 답하거나 JSON이 잘리는 일이 이따금 있다.
     # 온도를 바꿔가며 다시 물으면 대개 통과한다. 검색은 됐으면 다시 하지 않는다.

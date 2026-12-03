@@ -218,3 +218,14 @@ def test_이름을_확인하지_못하면_한_번만_더_찾는다(monkeypatch, 
     결과 = gemini_enricher.enrich_product(_상품(detected_objects=["BRIGHTENING UV"]), need_official_name=True)
     assert 결과.get("official_name") == 이름
     assert len(부른) == 검색_수 and "BRIGHTENING UV" in 부른[0]
+
+
+@pytest.mark.parametrize("글자들, 쓴_글", [
+    (["Tone Up", "SPF50+"], "Tone Up, SPF50+"),
+    ([str(번호) for 번호 in range(30)], ", ".join(str(번호) for 번호 in range(20))),
+    (["가" * 500, "나"], "가" * 300),
+    ([" ", ""], "Tone Up"),
+    ([], "Tone Up"),
+])
+def test_검색에는_포장_글자의_앞부분만_쓴다(글자들, 쓴_글):
+    assert gemini_enricher._package_text(_상품(detected_objects=글자들)) == 쓴_글
