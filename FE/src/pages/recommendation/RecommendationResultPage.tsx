@@ -1,10 +1,10 @@
 ﻿import { useEffect, useState } from "react";
-import { Shuffle, Sparkles, UsersRound } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import type { QueryResult } from "../../api/recommendationQueryApi";
 import { RecommendationFeedbackSheet } from "../../components/recommendation/RecommendationFeedbackSheet";
 import { useResultFeedback } from "../../components/recommendation/useResultFeedback";
 import { EvaluationReport } from "../../components/search/EvaluationReport";
-import { RelatedProductRow } from "../../components/search/RelatedProductRow";
+import { AlternativeList, SimilarUserGrid } from "../../components/search/ReportRelated";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   type RecommendationResultResponse,
@@ -94,7 +94,8 @@ export function RecommendationResultPage() {
   const [result, setResult] = useState<RecommendationResultResponse | null>(null);
   // 신형식(상품 평가 S1_EVALUATE) 결과. 같은 결과 조회 API 가 job 종류에 따라 모양을 바꿔 준다.
   const [evaluation, setEvaluation] = useState<QueryResult | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(jobId));
+  const [attempt, setAttempt] = useState(0);
   // 상품 평가 보고서의 "이 추천, 어땠나요?". 검색 결과와 같은 피드백 흐름을 쓴다.
   const [toast, setToast] = useState("");
   const feedback = useResultFeedback(jobId, (data) =>
@@ -108,12 +109,11 @@ export function RecommendationResultPage() {
   }, [toast]);
 
   useEffect(() => {
-    if (!jobId) {
-      setLoading(false);
-      return;
-    }
+    if (!jobId) return;
+    let ignore = false;
     getRecommendationResult(jobId)
       .then((res) => {
+        if (ignore) return;
         const data: unknown = res.data;
         if (data && typeof data === "object" && Array.isArray((data as QueryResult).items)) {
           setEvaluation(data as QueryResult);
@@ -122,8 +122,13 @@ export function RecommendationResultPage() {
         }
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [jobId]);
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [jobId, attempt]);
 
   if (loading) {
     return (
@@ -147,40 +152,25 @@ export function RecommendationResultPage() {
           <div className="flex-1 overflow-y-auto scrollbar-none">
             <section className="overflow-hidden px-6 pb-10 pt-10">
               <PageHeader title="추천 결과 보고서" onBack={() => navigate(-1)} />
-              {evaluation.appliedPreference?.text && (
-                <p className="mt-4 text-[11px] leading-5 text-gray-400">{evaluation.appliedPreference.text}</p>
-              )}
               {item ? (
                 <EvaluationReport
                   item={item}
                   onOpen={() => navigate(`/product/${item.productId}`)}
                   feedbackSent={Boolean(feedback.sent[item.productId])}
                   onFeedback={jobId ? (liked) => feedback.open(item, liked) : undefined}
-                />
+                >
+                  <SimilarUserGrid
+                    products={evaluation.similarUserProducts ?? []}
+                    onOpen={(id) => navigate(`/product/${id}`)}
+                  />
+                  <AlternativeList
+                    products={evaluation.alternatives ?? []}
+                    onOpen={(id) => navigate(`/product/${id}`)}
+                  />
+                </EvaluationReport>
               ) : (
                 <p className="mt-10 text-center text-body2 text-gray-400">평가 결과를 만들지 못했어요</p>
               )}
-              <RelatedProductRow
-                icon={UsersRound}
-                title="나와 비슷한 사람들이 쓰는 제품"
-                description="피부 타입과 고민이 비슷한 분들이 만족한 제품이에요"
-                products={(evaluation.similarUserProducts ?? []).map((p) => ({
-                  productId: p.productId, name: p.name, brand: p.brand, price: p.price,
-                  imageUrl: p.imageUrl ?? null,
-                }))}
-                onOpen={(p) => navigate(`/product/${p.productId}`)}
-              />
-              <RelatedProductRow
-                icon={Shuffle}
-                title="비슷한 대체 제품"
-                description="성분과 특징이 비슷한 다른 선택지예요"
-                products={(evaluation.alternatives ?? []).map((p) => ({
-                  productId: p.productId, name: p.name, brand: p.brand, price: p.price,
-                  imageUrl: p.imageUrl ?? null,
-                  tag: p.similarity != null ? `유사도 ${Math.round(p.similarity)}%` : null,
-                }))}
-                onOpen={(p) => navigate(`/product/${p.productId}`)}
-              />
             </section>
           </div>
         </div>
@@ -212,9 +202,34 @@ export function RecommendationResultPage() {
     );
   }
 
+  if (!result) {
+    return (
+      <AppLayout>
+        <section className="px-6 pb-10 pt-10">
+          <PageHeader title="추천 결과 보고서" onBack={() => navigate(-1)} />
+          <p role="alert" className="mt-10 text-center text-body2 text-gray-400">
+            {jobId ? "보고서를 불러오지 못했어요. 잠시 후 다시 시도해주세요." : "요청 정보가 없어요. 이전 화면에서 다시 시작해주세요."}
+          </p>
+          {jobId && (
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                setAttempt((value) => value + 1);
+              }}
+              className="mt-5 h-12 w-full rounded-xl bg-primary-600 text-body2 text-white"
+            >
+              다시 불러오기
+            </button>
+          )}
+        </section>
+      </AppLayout>
+    );
+  }
+
   const main = result?.mainRecommendations?.[0];
   // 위의 매칭 점수는 점수가 가장 높은 추천 상품의 총점이다. 그 상품의 세부 점수로 풀어 보여준다.
-  const scored = (result?.mainRecommendations ?? []).reduce<typeof main>(
+  const scored = (result?.mainRecommendations ?? []).reduce<typeof main | undefined>(
     (best, item) => ((item.totalScore ?? -1) > (best?.totalScore ?? -1) ? item : best),
     undefined,
   );
