@@ -1,9 +1,23 @@
 from datetime import datetime, timezone, timedelta
 from typing import Callable, Optional
 
+from db.product_reader import list_products_meta
 from db.supabase_client import get_supabase
+from models.extracted_product import ExtractedProduct
+from rules import name_matching
+from rules.product_candidate import find_duplicate
 
 _STALE_HOURS = 6
+
+_COLUMNS = (
+    "product_id, name, brand, category, image_url, original_price, "
+    "lowest_price, savings, stores, review_summary, "
+    "average_score, review_count, skin_type_satisfaction, "
+    "feature_json, last_updated_at"
+)
+
+# 이름이 이만큼 겹쳐야 같은 상품으로 본다. 사용자가 고르는 후보가 아니라 바로 정하므로 높게 둔다
+_SAME_NAME = 0.9
 
 
 def find_by_name_brand(name: str, brand: str) -> Optional[dict]:
@@ -12,21 +26,51 @@ def find_by_name_brand(name: str, brand: str) -> Optional[dict]:
 
     res = (
         sb.table("products")
-        .select(
-            "product_id, name, brand, category, image_url, original_price, "
-            "lowest_price, savings, stores, review_summary, "
-            "average_score, review_count, skin_type_satisfaction, "
-            "feature_json, last_updated_at"
-        )
+        .select(_COLUMNS)
         .ilike("name", name)
         .ilike("brand", brand)
         .limit(1)
         .execute()
     )
-    if not res.data:
-        return None
+    return _to_product(res.data[0]) if res.data else None
 
-    row = res.data[0]
+
+def find_by_id(product_id: str) -> Optional[dict]:
+    res = (
+        get_supabase().table("products").select(_COLUMNS)
+        .eq("product_id", product_id).limit(1).execute()
+    )
+    return _to_product(res.data[0]) if res.data else None
+
+
+def find_existing(product: ExtractedProduct) -> Optional[dict]:
+    """읽은 이름, 브랜드와 같은 상품. 용량이나 한글 표기만 다른 상품도 찾는다."""
+    name, brand = product.product_name or "", product.brand or ""
+    if name and brand:
+        found = find_by_name_brand(name, brand)
+        if found:
+            return found
+
+    known = list_products_meta()
+    for a_name in (product.official_name, name, product.product_name_ko):
+        duplicate = find_duplicate({"name": a_name, "brand": brand}, known) if a_name else None
+        if duplicate:
+            return find_by_id(duplicate["id"])
+
+    answer = {
+        "brand": brand, "brand_ko": product.brand_ko,
+        "product_name": name, "product_name_ko": product.product_name_ko,
+    }
+    same = [
+        c for c in name_matching.match(answer, known)
+        if c.brand_match == 1.0 and c.name_match >= _SAME_NAME
+    ]
+    # 비슷한 상품이 여럿이면 어느 것인지 알 수 없다
+    return find_by_id(same[0].product["id"]) if len(same) == 1 else None
+
+
+def _to_product(row: dict) -> dict:
+    """products 행을 product_agent용 dict 로 바꾼다."""
     feature_json = row.get("feature_json") or {}
     if isinstance(feature_json, str):
         import json

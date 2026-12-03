@@ -17,7 +17,10 @@ def 찾은_이미지(monkeypatch):
     부른 = []
     monkeypatch.setattr(product_agent, "_REPO_AVAILABLE", True)
     monkeypatch.setattr(product_agent, "is_stale", lambda _: False)
-    monkeypatch.setattr(product_agent, "enrich_product", lambda _: {"image_url": "https://shop/보강.jpg"})
+    monkeypatch.setattr(
+        product_agent, "enrich_product",
+        lambda *_, **__: {"official_name": "크림", "image_url": "https://shop/보강.jpg"},
+    )
     monkeypatch.setattr(product_agent, "save_new_product", lambda _: "새 제품")
     monkeypatch.setattr(product_agent, "save_enriched", lambda *_: None)
     monkeypatch.setattr(
@@ -30,7 +33,7 @@ def 찾은_이미지(monkeypatch):
 def _인식(monkeypatch, 종류, 있던_제품, 이미지=None):
     """(응답, 응답 뒤로 미룬 일). 라우터가 저장소를 쓰면 실패한다."""
     제품 = ExtractedProduct(product_name="크림", brand="LANEIGE", category={"main": "skincare"}, image_url=이미지)
-    monkeypatch.setattr(product_agent, "find_by_name_brand", lambda **_: 있던_제품)
+    monkeypatch.setattr(product_agent, "find_existing", lambda _: 있던_제품 and {"name": "크림", "brand": "LANEIGE", **있던_제품})
     monkeypatch.setattr(recognize_router.input_agent, "run", lambda *_: 제품)
     supabase = MagicMock()
     monkeypatch.setattr(recognize_router, "get_supabase", lambda: supabase, raising=False)
