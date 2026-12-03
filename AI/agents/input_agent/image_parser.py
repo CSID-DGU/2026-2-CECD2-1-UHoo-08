@@ -81,4 +81,4 @@ def parse_image(image_bytes: bytes) -> ExtractedProduct:
     if raw.startswith("```"):
         raw = raw.strip("`").removeprefix("json").strip()
 
-    return ExtractedProduct(**json.loads(raw))
+    return ExtractedProduct.from_answer(json.loads(raw))

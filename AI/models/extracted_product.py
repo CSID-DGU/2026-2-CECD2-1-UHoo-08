@@ -3,6 +3,10 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 
+# 판매 페이지에서 확인한 값만 담는 필드
+_CONFIRMED_FIELDS = {"official_name", "official_url", "image_url"}
+
+
 class ExtractedProduct(BaseModel):
     product_name: str | None = None
     brand: str | None = None
@@ -15,6 +19,11 @@ class ExtractedProduct(BaseModel):
     package_claims: list[str] = []
     detected_objects: list[str] = []
     image_url: str | None = None
+
+    @classmethod
+    def from_answer(cls, answer: dict) -> ExtractedProduct:
+        """모델의 답으로 만든다. 페이지에서 확인해야 하는 값은 답에 들어 있어도 버린다."""
+        return cls(**{key: value for key, value in answer.items() if key not in _CONFIRMED_FIELDS})
 
 
 class UserQuery(BaseModel):

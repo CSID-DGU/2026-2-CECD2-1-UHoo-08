@@ -99,7 +99,7 @@ def parse_nfc_url(url: str) -> ExtractedProduct:
     if raw.startswith("```"):
         raw = raw.strip("`").removeprefix("json").strip()
 
-    extracted = ExtractedProduct(**json.loads(raw))
+    extracted = ExtractedProduct.from_answer(json.loads(raw))
     extracted.image_url = scraped["image_url"] or None
     # 올리브영 상품 페이지의 제목은 그대로 정식 상품명이다
     extracted.official_name = (title or None) if is_oliveyoung(urlparse(url).hostname or "") else None

@@ -67,4 +67,4 @@ def parse_text(text: str) -> ExtractedProduct:
     if raw.startswith("```"):
         raw = raw.strip("`").removeprefix("json").strip()
 
-    return ExtractedProduct(**json.loads(raw))
+    return ExtractedProduct.from_answer(json.loads(raw))
