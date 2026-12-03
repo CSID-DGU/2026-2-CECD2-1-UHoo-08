@@ -67,8 +67,10 @@ def test_모자란_만큼_여러_번_찾고_실패하면_다시_찾는다(monkey
 
 def test_목표를_채웠으면_다시_찾지_않는다(monkeypatch):
     fill._write("eye", "마스카라", {"products": [_상품("가")], "dropped": []})
-    monkeypatch.setattr(fill, "find_by_type", MagicMock(side_effect=AssertionError))
+    찾기 = MagicMock(return_value={"products": [], "dropped": []})
+    monkeypatch.setattr(fill, "find_by_type", 찾기)
     fill.find(_마스카라, limit=1)
+    찾기.assert_not_called()
 
 
 def test_다른_종류의_미리보기도_있는_상품으로_넘긴다(monkeypatch):
