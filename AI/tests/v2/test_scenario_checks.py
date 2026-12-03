@@ -236,3 +236,13 @@ def test_budget_first는_예산_안_카드가_예산_밖_카드보다_앞인지_
 
 def test_budget_first는_결과가_비면_실패다():
     assert 판정.budget_first(19000, {"items": []}, {})[0] is False
+
+
+def test_결과가_모두_그_브랜드여야_한다():
+    메타 = {"a": {"brand": "DR.G"}, "b": {"brand": "Dr. G"}, "c": {"brand": "HERA"}, "d": {}}
+    assert 판정.brand_all("DR.G", _결과([_카드("a"), _카드("b")]), 메타)[0]
+    통과, 설명 = 판정.brand_all("DR.G", _결과([_카드("a"), _카드("c")]), 메타)
+    assert not 통과 and "HERA" in 설명
+    # 브랜드를 모르는 상품도 다른 브랜드로 본다
+    assert not 판정.brand_all("DR.G", _결과([_카드("d")]), 메타)[0]
+    assert not 판정.brand_all("DR.G", _결과(), 메타)[0]

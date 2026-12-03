@@ -1,15 +1,16 @@
 """질의로 추천 후보를 찾는다.
 
 READS:  scenario, raw_query, query_spec, user_id, user_profile, env_summary, env_conditions,
-        budget_plan, refine_mode, candidates, product_meta
-WRITES: candidates, product_meta, intent_vector, budget_overflow
+        budget_plan, refine_mode, brand_restored, candidates, product_meta
+WRITES: candidates, product_meta, intent_vector, budget_overflow, brand_fallback, query_spec
 
 경로와 상태를 보고 찾는 방법을 고른다.
 
     기본      질의 문장을 임베딩해 상품 임베딩과 가까운 것을 찾는다
     환경      기본과 같다. 요즘 환경에 필요한 기능을 검색 문장에 더한다(거르지는 않는다)
     재정렬    조건 수정에서 이전 후보를 다시 줄 세울 때다. 새로 찾지 않고 바뀐 질의로
-              임베딩만 다시 만든 뒤 필터를 다시 건다
+              임베딩만 다시 만든 뒤 필터를 다시 건다. 브랜드로 찾은 이전 후보가 다 빠지면
+              기본으로 새로 찾는다
     칸별      예산 세트다. 칸마다 따로 찾는다. 칸 가격 상한은 걸지 않는다(조합은 Bundle 이 정한다)
     홈        홈 환경 추천이다. 보유 제품이 덮지 못한 기능마다 찾는다
 
@@ -20,6 +21,13 @@ WRITES: candidates, product_meta, intent_vector, budget_overflow
 거듭하면 상한이 상품 마스터의 가장 싼 가격보다 낮아져 결과가 비기 때문이다. 종류와 제외
 성분은 그대로 지키고, 상한을 넘는 것 중 가장 저렴한 순으로 넣는다. 채운 후보에는
 over_budget 을 달고, 무엇을 얼마나 채웠는지 budget_overflow 에 남긴다. 화면 안내는 Compose 가 쓴다.
+
+브랜드를 말한 질의는 그 브랜드 상품만 남긴다. 가까운 순 상위만 찾으면 그 브랜드 상품이
+몇 개 안 들어오므로 넓게 찾은 뒤 거른다. 그 브랜드에 조건에 맞는 상품이 하나도 없으면
+브랜드를 빼고 다시 찾는다. 조건 수정에서 예산 상한 때문에만 다 빠진 것이면 브랜드를 지키고
+예산 밖 상품으로 채운다. 뺀 브랜드는 brand_fallback 에 남기고, query_spec 에서도 지운다.
+조건 칩과 결과가 어긋나지 않게 하려는 것이다. 화면 안내는 Compose 가 쓴다. 다음 조건 수정은
+뺀 브랜드를 되살려 그 브랜드부터 다시 찾는다(refine).
 
 intent_vector 는 리뷰 점수가 쓴다. 칸별, 홈에서는 질의 전체를 임베딩한 것 하나를 쓴다.
 
@@ -50,6 +58,8 @@ logger = logging.getLogger(__name__)
 채울_수 = 15
 # 채울 때 찾는 수. 가까운 상품이 예산 안에 없어 채우는 것이라 넓게 찾는다
 채울_검색_수 = 200
+# 브랜드로 좁힐 때 찾는 수. 한 브랜드의 상품은 적어서 상품 마스터 전체를 볼 만큼 넓게 찾는다
+브랜드_검색_수 = 400
 
 _홈_경로 = "HOME_ENV"
 _조건_수정_경로 = "S7_REFINE"
@@ -125,7 +135,7 @@ async def _예산_밖_채우기(
         return 후보들, 메타, None
 
     있는 = [후보["product_id"] for 후보 in 후보들]
-    찾은 = await _찾기(벡터, spec.category, 채울_검색_수, 있는)
+    찾은 = await _찾기(벡터, spec.category, 브랜드_검색_수 if spec.brand else 채울_검색_수, 있는)
     예산_없이 = spec.model_copy(update={"budget": spec.budget.model_copy(update={"max": None})})
     새로 = [후보 for 후보 in _후보(찾은, "retrieve") if 후보["product_id"] not in set(있는)]
     더, 메타 = await _거르기(새로, 메타, 예산_없이, 채울_검색_수)
@@ -146,6 +156,36 @@ async def _예산_밖_채우기(
     return [*후보들, *채운], 메타, 기록
 
 
+async def _예산만_걸렸나(
+    state: GraphState, spec: QuerySpec, 후보들: list[dict], 메타: dict,
+) -> bool:
+    """조건 수정에서 그 브랜드 상품은 있는데 예산 상한 때문에 다 빠진 것인지.
+
+    이때는 브랜드를 빼지 않는다. "헤라 쿠션" 에서 "더 저렴하게" 를 누르면 상한이 헤라의
+    가장 싼 쿠션보다 낮아진다. 브랜드를 지키고 예산 밖 상품으로 채우는 쪽이 사용자가 고른
+    범위에 맞다. 예산 말고 다른 조건(종류, 제외 성분)을 어긴 상품은 세지 않는다. 가격을
+    모르는 상품도 예산 밖으로 채울 수 없어 세지 않는다.
+
+    이전 검색에서 뺀 브랜드를 되살린 것이면 예외를 두지 않는다. 사용자가 보던 것은 예산 안의
+    다른 브랜드 상품이라, 예산을 넘는 그 브랜드 상품으로 바꾸면 안 된다.
+    """
+    if (
+        state.get("scenario") != _조건_수정_경로 or spec.budget.max is None
+        or state.get("brand_restored")
+    ):
+        return False
+    예산_없이 = spec.model_copy(update={"budget": spec.budget.model_copy(update={"max": None})})
+    남은, 메타 = await _거르기(후보들, 메타, 예산_없이, len(후보들))
+    return any((메타.get(후보["product_id"]) or {}).get("price") is not None for 후보 in 남은)
+
+
+def _브랜드_빼기(spec: QuerySpec) -> tuple[QuerySpec, dict]:
+    """브랜드 조건을 뺀 질의와, 상태에 남길 값."""
+    logger.info("retrieve: 브랜드 %s 에 조건에 맞는 상품이 없어 브랜드 없이 찾는다.", spec.brand)
+    뺀 = spec.model_copy(update={"brand": None})
+    return 뺀, {"brand_fallback": spec.brand, "query_spec": 뺀.model_dump(mode="json")}
+
+
 async def _기본(state: GraphState, spec: QuerySpec) -> dict:
     _, 벡터 = await search_text.query_vector(
         spec, state.get("raw_query"),
@@ -154,13 +194,19 @@ async def _기본(state: GraphState, spec: QuerySpec) -> dict:
     if 벡터 is None:
         logger.warning("retrieve: 검색할 말이 없다. 후보 없이 넘긴다.")
         return {"candidates": [], "intent_vector": None}
-    찾은 = await _찾기(벡터, spec.category, 기본_검색_수)
-    후보들, 메타 = await _거르기(
-        _후보(찾은, "retrieve"), state.get("product_meta") or {}, spec, 기본_남길_수,
-    )
+    메타 = state.get("product_meta") or {}
+    뺀: dict = {}
+    if spec.brand:
+        찾은 = await _찾기(벡터, spec.category, 브랜드_검색_수)
+        후보들, 메타 = await _거르기(_후보(찾은, "retrieve"), 메타, spec, 기본_남길_수)
+        if not 후보들 and not await _예산만_걸렸나(state, spec, _후보(찾은, "retrieve"), 메타):
+            spec, 뺀 = _브랜드_빼기(spec)
+    if not spec.brand:
+        찾은 = await _찾기(벡터, spec.category, 기본_검색_수)
+        후보들, 메타 = await _거르기(_후보(찾은, "retrieve"), 메타, spec, 기본_남길_수)
     후보들, 메타, 채운 = await _예산_밖_채우기(state, spec, 벡터, 후보들, 메타)
     return {"candidates": 후보들, "product_meta": 메타, "intent_vector": 벡터,
-            "budget_overflow": 채운}
+            "budget_overflow": 채운, **뺀}
 
 
 async def _재정렬(state: GraphState, spec: QuerySpec) -> dict:
@@ -173,6 +219,10 @@ async def _재정렬(state: GraphState, spec: QuerySpec) -> dict:
         for 후보 in state.get("candidates") or []
     ]
     후보들, 메타 = await _거르기(이전, state.get("product_meta") or {}, spec, 기본_남길_수)
+    if spec.brand and not 후보들 and not await _예산만_걸렸나(state, spec, 이전, 메타):
+        # 이전 후보는 그 브랜드 상품뿐이라 브랜드를 빼고 다시 걸러도 빈다. 새로 찾는다.
+        # 이전 후보에 없던 그 브랜드 상품이 있을 수 있어 브랜드부터 찾는다
+        return await _기본(state, spec)
     후보들, 메타, 채운 = await _예산_밖_채우기(state, spec, 벡터, 후보들, 메타)
     return {"candidates": 후보들, "product_meta": 메타, "intent_vector": 벡터,
             "budget_overflow": 채운}

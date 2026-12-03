@@ -170,6 +170,9 @@ def _특징_모양() -> dict:
 def _출력_스키마() -> dict:
     스키마 = _모양만_남기기(QuerySpec.model_json_schema())
     스키마["properties"]["features"] = _특징_모양()
+    # 브랜드는 모델이 채우지 않는다. 질의에서 이름표로 찾아 넣는다(rules/brand_names.py)
+    스키마["properties"].pop("brand", None)
+    스키마["required"] = [키 for 키 in 스키마.get("required", []) if 키 != "brand"]
     return 스키마
 
 

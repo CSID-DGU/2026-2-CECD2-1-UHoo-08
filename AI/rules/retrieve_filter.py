@@ -3,6 +3,7 @@
 거르는 것은 어기면 추천 자체가 틀리는 조건뿐이다.
     제품 종류     "쿠션" 을 찾는데 파운데이션이 나오면 안 된다. 동의어, 묶음, 종류가 여럿인
                   상품은 rules/product_types.py 규칙을 따른다. "크림" 으로 찾으면 젤크림도 남는다
+    브랜드       "닥터지 크림" 인데 다른 브랜드가 나오면 안 된다. 브랜드를 모르는 상품도 뺀다
     예산 상한     "3만원 이하" 인데 4만원이 나오면 안 된다
     제외 성분     "레티놀 빼고" 인데 레티놀이 든 제품이 나오면 안 된다
 
@@ -21,6 +22,7 @@ from __future__ import annotations
 from typing import Any
 
 from contracts.query_spec import QuerySpec
+from rules import brand_names
 from rules.product_types import matches, product_types
 
 
@@ -42,6 +44,9 @@ def _어긴_조건(
         카테고리 = getattr(spec.category, "value", spec.category)
         if matches(원하는_종류, product_types(메타.get("feature_json")), 카테고리) is False:
             return True
+
+    if spec.brand and not brand_names.same(메타.get("brand"), spec.brand):
+        return True
 
     상한 = spec.budget.max
     if 상한 is not None:

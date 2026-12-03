@@ -17,6 +17,9 @@ LLM 은 빈칸만 채운다. 경로는 채워진 값을 보고 코드가 정한�
 남지 않는다. 문장 조건으로 옮기면 검색 문장에는 그대로 들어간다. 세트 단계의 종류도
 같이 바꾸고, 모르면 비운다. 그 카테고리의 특징 표에 없는 키는 버린다.
 
+브랜드는 모델이 채우지 않는다. 질의와 되묻기 답에서 이름표로 찾아 넣는다(rules/brand_names.py).
+한글로 쓴 이름을 상품 마스터의 영문 브랜드로 옮겨야 해서, 표로 찾는 쪽이 흔들리지 않는다.
+
 모델이 빈 값 자리에 문자열 "null" 을 넣는 일이 있다. 검증 전에 빈 값으로 읽는다. 그대로 두면
 카테고리 검증에 두 번 실패해 되묻기로 넘어가고, 그 사이 예산과 세트 경로를 잃는다.
 
@@ -37,6 +40,7 @@ from contracts.query_spec import QuerySpec, RequestType
 from graph.state import GraphState
 from prompts.product_types_text import query_feature_keys
 from prompts.query_normalize import QUERY_NORMALIZE_SYSTEM, QUERY_SPEC_SCHEMA
+from rules import brand_names
 from rules.product_types import canonical
 
 logger = logging.getLogger(__name__)
@@ -196,6 +200,27 @@ async def parse_query(
     return None
 
 
+# 브랜드로 좁히는 요청. 상품 평가는 상품 하나를 가리키고, 예산 세트는 칸마다 따로 찾는다
+_브랜드_요청 = frozenset({RequestType.SEARCH, RequestType.REFINE})
+
+
+def with_brand(spec: QuerySpec, raw: str, 답: str | None = None) -> QuerySpec:
+    """질의나 되묻기 답에 브랜드 이름이 있으면 조건으로 남긴다. 답에서 말한 브랜드가 먼저다.
+
+    되물은 질문은 시스템이 쓴 글이라 보지 않는다.
+
+    모델이 브랜드 이름을 문장 조건에 넣었으면 뺀다. 남겨 두면 조건 칩에 브랜드가 두 번 나온다.
+    """
+    브랜드 = None
+    if spec.request_type in _브랜드_요청:
+        브랜드 = brand_names.find(답) or brand_names.find(raw)
+    if not 브랜드:
+        # 모델이 브랜드 칸을 채워 보냈더라도 쓰지 않는다. 마스터에 있는 값인지 알 수 없다
+        return spec.model_copy(update={"brand": None})
+    조건 = [c for c in spec.conditions if brand_names.canonical(c) != 브랜드]
+    return spec.model_copy(update={"brand": 브랜드, "conditions": 조건})
+
+
 async def normalize(state: GraphState) -> dict:
     raw = (state.get("raw_query") or "").strip()
     원문_남김 = (state.get("clarify_count") or 0) >= 1 or bool(state.get("parent_job_id"))
@@ -206,4 +231,5 @@ async def normalize(state: GraphState) -> dict:
     if spec is None:
         logger.warning("normalize: 해석 실패, 되묻기로 넘긴다 %r", raw)
         spec = _빈_스펙(raw, 원문_남김)
+    spec = with_brand(spec, raw, state.get("clarify_answer"))
     return {"query_spec": spec.model_dump(mode="json")}
