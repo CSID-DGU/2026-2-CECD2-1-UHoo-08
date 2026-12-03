@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable
 
+from rules import brand_names
 from rules.product_types import product_types
 
 _최소_가격, _최대_가격 = 1_000, 500_000
@@ -55,25 +56,35 @@ def _남기기(글: str) -> str:
     return re.sub(r"[^0-9a-z가-힣]", "", 글.casefold())
 
 
-def _이름_열쇠들(이름: str) -> tuple[str, str]:
-    """이름 전체의 열쇠와, 첫 단어를 뺀 열쇠. 상품명 앞에 브랜드를 붙이기도 하고 빼기도 한다.
+def _브랜드_단어(단어: str, brand: str) -> bool:
+    """상품명 앞의 단어가 브랜드인지. 이름표에 있거나 브랜드 칸의 값과 같으면 브랜드다."""
+    return brand_names.canonical(단어) is not None or (
+        bool(_남기기(단어)) and _남기기(단어) == _남기기(brand)
+    )
 
-    "(건성용)" 처럼 제품을 나누는 괄호의 말은 열쇠에 남긴다.
+
+def _이름_열쇠들(이름: str, brand: str) -> tuple[str, str]:
+    """이름 전체의 열쇠와, 앞의 브랜드를 뺀 열쇠. 상품명 앞에 브랜드를 붙이기도 하고 빼기도 한다.
+
+    브랜드가 아닌 첫 단어는 남긴다. "인텐시브 수딩 크림" 과 "수딩 크림" 은 다른 상품이다.
+    "(건성용)" 처럼 제품을 나누는 괄호의 말도 열쇠에 남긴다.
     """
-    글 = _구성_표기.sub(" ", _구성_괄호.sub(" ", 이름))
-    단어들 = 글.split()
-    return _남기기("".join(단어들)), _남기기("".join(단어들[1:]))
+    단어들 = _구성_표기.sub(" ", _구성_괄호.sub(" ", 이름)).split()
+    # 브랜드를 띄어 쓰기도 한다("조선 미녀", "ROUND LAB")
+    뺄_수 = next((수 for 수 in (3, 2, 1) if 수 <= len(단어들)
+                 and _브랜드_단어("".join(단어들[:수]), brand)), 0)
+    return _남기기("".join(단어들)), _남기기("".join(단어들[뺄_수:]))
 
 
 def same_product(a: dict[str, Any], b: dict[str, Any]) -> bool:
     """구성 표기와 앞에 붙은 브랜드를 뺀 이름이 같은지. 브랜드가 다르면 긴 이름이 그대로 같아야 한다."""
-    a_전체, a_뺀 = _이름_열쇠들(a.get("name") or "")
-    b_전체, b_뺀 = _이름_열쇠들(b.get("name") or "")
+    a_전체, a_뺀 = _이름_열쇠들(a.get("name") or "", a.get("brand") or "")
+    b_전체, b_뺀 = _이름_열쇠들(b.get("name") or "", b.get("brand") or "")
     if not a_전체 or not b_전체:
         return False
     if _남기기(a.get("brand") or "") != _남기기(b.get("brand") or ""):
         return a_전체 == b_전체 and len(a_전체) >= _긴_이름
-    return a_전체 == b_전체 or a_뺀 == b_전체 or a_전체 == b_뺀
+    return a_전체 == b_전체 or (bool(a_뺀) and a_뺀 == b_뺀)
 
 
 def find_duplicate(candidate: dict[str, Any], known: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
