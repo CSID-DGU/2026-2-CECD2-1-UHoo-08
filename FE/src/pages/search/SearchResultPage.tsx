@@ -327,7 +327,7 @@ function SearchResultContent() {
   }
 
   // 사진·NFC로 찾기
-  const lens = useProductLens(picking ? "recommend" : "detail");
+  const lens = useProductLens(picking ? "recommend" : "report");
   const [lensOpen, setLensOpen] = useState(false);
 
   // 새 요청을 시작하면 이전 폴링은 결과를 버린다.
