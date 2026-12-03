@@ -136,6 +136,7 @@
   "bundles": [],
   "excluded": [],
   "clarify": null,
+  "notice": null,
   "conditions": null,
   "counts": null,
   "pairs": null,

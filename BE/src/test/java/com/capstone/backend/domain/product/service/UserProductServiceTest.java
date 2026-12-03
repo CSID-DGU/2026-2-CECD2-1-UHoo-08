@@ -734,27 +734,29 @@ class UserProductServiceTest {
     }
 
     @Test
-    void 등록하면_환경_카드를_다시_요청한다() {
+    void 등록하면_홈_카드를_다시_요청한다() {
         givenProduct();
         givenNotUsing();
         givenSave();
 
         service.create(userId, request().build());
 
+        verify(homeCardRefresher).refreshRoutine(userId);
         verify(homeCardRefresher).refreshEnv(userId);
     }
 
     @Test
-    void 쓰는_중이_아니게_되면_환경_카드를_다시_요청한다() {
+    void 쓰는_중이_아니게_되면_홈_카드를_다시_요청한다() {
         givenMine(UsageType.USING);
 
         service.update(userId, userProductId, UserProductUpdateRequest.builder().status(UserProductStatus.FINISHED).build());
 
+        verify(homeCardRefresher).refreshRoutine(userId);
         verify(homeCardRefresher).refreshEnv(userId);
     }
 
     @Test
-    void 잔량만_고치면_환경_카드를_요청하지_않는다() {
+    void 잔량만_고치면_홈_카드를_요청하지_않는다() {
         givenMine(UsageType.USING);
 
         service.update(userId, userProductId, UserProductUpdateRequest.builder().remainingPct(40).build());
@@ -763,16 +765,17 @@ class UserProductServiceTest {
     }
 
     @Test
-    void 쓰는_중인_제품을_지우면_환경_카드를_다시_요청한다() {
+    void 쓰는_중인_제품을_지우면_홈_카드를_다시_요청한다() {
         given(userProductRepository.findById(userProductId)).willReturn(Optional.of(mine(UsageType.USING)));
 
         service.delete(userId, userProductId);
 
+        verify(homeCardRefresher).refreshRoutine(userId);
         verify(homeCardRefresher).refreshEnv(userId);
     }
 
     @Test
-    void 다_쓴_기록을_지우면_환경_카드를_요청하지_않는다() {
+    void 다_쓴_기록을_지우면_홈_카드를_요청하지_않는다() {
         given(userProductRepository.findById(userProductId)).willReturn(Optional.of(mine(UsageType.USED)));
 
         service.delete(userId, userProductId);

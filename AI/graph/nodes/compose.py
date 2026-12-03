@@ -64,6 +64,7 @@ from contracts.result import (
 )
 from contracts.score import SCORE_LABELS, ScoreContext
 from graph.state import GraphState
+from rules import brand_names
 from rules.condition_labels import summarize
 from rules.env_match import meets
 from rules.guard_rules import fallback_reason
@@ -528,6 +529,28 @@ def _홈_루틴_결과(state: GraphState, 요약: QuerySummary) -> Recommendatio
     )
 
 
+def budget_notice(상한: int | None, 카드_ids: list[str], 후보들: list[dict]) -> str | None:
+    """예산 밖으로 채운 상품이 카드에 실렸으면 그 사실을 알리는 문구.
+
+    수는 실린 카드로 센다. Retrieve 가 채운 뒤에도 보유 제품, 충돌 제품이 빠진다.
+    """
+    밖 = {후보["product_id"] for 후보 in 후보들 if 후보.get("over_budget")}
+    실린_밖 = [pid for pid in 카드_ids if pid in 밖]
+    if 상한 is None or not 실린_밖:
+        return None
+    안 = len(카드_ids) - len(실린_밖)
+    if 안 == 0:
+        return f"{상한:,}원 이하 제품이 없어, 예산을 넘는 제품 중 저렴한 것을 보여드려요"
+    return f"{상한:,}원 이하 제품은 {안}개예요. 예산을 조금 넘는 제품도 함께 보여드려요"
+
+
+def brand_notice(뺀_브랜드: str | None) -> str | None:
+    """브랜드를 빼고 찾았으면 그 사실을 알리는 문구."""
+    if not 뺀_브랜드:
+        return None
+    return f"{brand_names.label(뺀_브랜드)} 제품 중 조건에 맞는 것이 없어, 다른 브랜드에서 찾았어요"
+
+
 async def compose(state: GraphState) -> dict:
     시나리오 = state["scenario"]
     _부품을_확인한다(시나리오, state.get("trace") or [])
@@ -570,6 +593,10 @@ async def compose(state: GraphState) -> dict:
             items=카드들,
             similar_user_products=_비슷한_사람들(state),
             excluded=_제외(state),
+            # 브랜드를 빼고 찾은 것이 더 큰 차이라 먼저 알린다
+            notice=brand_notice(state.get("brand_fallback")) or (budget_notice(
+                spec.budget.max, [카드.product_id for 카드 in 카드들], state.get("candidates") or [],
+            ) if 시나리오 == _조건_수정 else None),
         )
     비운_칸 = {칸 for 칸 in _홈_칸 if getattr(결과, 칸) is None}
     # 홈 루틴의 대체 제안은 바꿀 제품이 없을 때 null 로 싣는다. 분석한 결과라는 뜻이다
@@ -578,4 +605,7 @@ async def compose(state: GraphState) -> dict:
     # 되묻기 칸은 조건 탐색 예시에만 null 로 실려 있다. 다른 경로는 비어 있으면 싣지 않는다
     if 시나리오 != _조건_탐색 and 결과.clarify is None:
         비운_칸.add("clarify")
+    # 안내는 있을 때만 싣는다
+    if 결과.notice is None:
+        비운_칸.add("notice")
     return {"result": 결과.model_dump(mode="json", by_alias=True, exclude=비운_칸)}

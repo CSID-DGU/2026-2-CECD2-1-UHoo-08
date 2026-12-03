@@ -15,6 +15,7 @@ import java.util.Map;
  *
  * 기준 문구는 내 피부면 피부 타입과 맨 앞 조건 하나, 인기면 기간, 다른 사람이면 관계와 피부 타입으로 만든다.
  * 조건 칩은 AI 가 사람이 읽는 문장으로 합친 조건에 예산 문구를 더한다.
+ * 안내는 AI 결과에 안내가 실려 있으면 그것을 쓰고, 없으면 가성비와 환경 기준 설명을 쓴다.
  */
 public final class SummaryBuilder {
 
@@ -55,14 +56,25 @@ public final class SummaryBuilder {
      */
     public static Summary build(JsonNode query, int totalCount, RecommendationBasis basis,
                                 String userSkinType, JsonNode targetProfile) {
+        return build(query, totalCount, basis, userSkinType, targetProfile, null);
+    }
+
+    /**
+     * @param resultNotice AI 결과의 notice. 조건 수정에서 예산 밖 상품을 함께 실었거나, 말한 브랜드에 맞는 상품이 없어
+     *                     다른 브랜드에서 찾았을 때만 온다. 있으면 기준 설명 대신 이 안내를 보여 준다.
+     *                     결과가 요청한 조건과 다르다는 것이 먼저다
+     */
+    public static Summary build(JsonNode query, int totalCount, RecommendationBasis basis,
+                                String userSkinType, JsonNode targetProfile, String resultNotice) {
+        boolean hasResultNotice = resultNotice != null && !resultNotice.isBlank();
         List<String> queryConditions = texts(query.path("conditions"));
         return new Summary(
                 RecommendationCategory.labelOf(query.path("category").asText(null)),
                 totalCount,
                 basisLabel(basis, queryConditions, userSkinType, targetProfile),
                 conditions(query, queryConditions),
-                notice(query),
-                noticeDetail(query),
+                hasResultNotice ? resultNotice : notice(query),
+                hasResultNotice ? null : noticeDetail(query),
                 valueSeeking(query));
     }
 

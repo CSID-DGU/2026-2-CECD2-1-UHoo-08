@@ -216,3 +216,33 @@ def test_상위_5개의_제품_종류는_동의어와_묶음과_여러_종류를
     # 종류를 모르는 상품은 필터가 남기지만 상위에 오면 어긴 것으로 본다
     통과, 설명 = 판정.top5_all({"product_type": "크림"}, _결과([_카드("모름")]), 메타)
     assert not 통과 and "모름 제품 종류 None" in 설명
+
+
+def _가격_카드(*가격들):
+    return {"items": [{"productId": f"p{i}", "price": 가격} for i, 가격 in enumerate(가격들)]}
+
+
+def test_min_items는_결과_카드_수를_본다():
+    assert 판정.min_items(2, _가격_카드(1000, 2000), {})[0] is True
+    assert 판정.min_items(3, _가격_카드(1000, 2000), {}) == (False, "결과 카드 2개")
+
+
+def test_budget_first는_예산_안_카드가_예산_밖_카드보다_앞인지_본다():
+    assert 판정.budget_first(19000, _가격_카드(18000, 19000, 25000, 30000), {})[0] is True
+    assert 판정.budget_first(19000, _가격_카드(25000, 30000), {})[0] is True
+    통과, 설명 = 판정.budget_first(19000, _가격_카드(25000, 18000), {})
+    assert 통과 is False and "2위" in 설명
+
+
+def test_budget_first는_결과가_비면_실패다():
+    assert 판정.budget_first(19000, {"items": []}, {})[0] is False
+
+
+def test_결과가_모두_그_브랜드여야_한다():
+    메타 = {"a": {"brand": "DR.G"}, "b": {"brand": "Dr. G"}, "c": {"brand": "HERA"}, "d": {}}
+    assert 판정.brand_all("DR.G", _결과([_카드("a"), _카드("b")]), 메타)[0]
+    통과, 설명 = 판정.brand_all("DR.G", _결과([_카드("a"), _카드("c")]), 메타)
+    assert not 통과 and "HERA" in 설명
+    # 브랜드를 모르는 상품도 다른 브랜드로 본다
+    assert not 판정.brand_all("DR.G", _결과([_카드("d")]), 메타)[0]
+    assert not 판정.brand_all("DR.G", _결과(), 메타)[0]

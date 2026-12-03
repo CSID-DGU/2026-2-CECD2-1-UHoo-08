@@ -95,6 +95,9 @@ class QuerySpec(BaseModel):
     # 문자열로 받고, Discovery 가 실제 상품으로 해석한다.
     base_product_ref: str | None = None
     budget: Budget = Field(default_factory=Budget)
+    # 사용자가 말한 브랜드. 상품 마스터의 브랜드 칸에 적힌 값이다("DR.G").
+    # 질의 해석 모델이 채우지 않고, 질의에서 이름표로 찾아 넣는다(rules/brand_names.py).
+    brand: str | None = None
     bundle_steps: list[BundleStep] = Field(default_factory=list)
 
     # ── 어떤 조건으로 ─────────────────────────────────────

@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 from pydantic.alias_generators import to_camel
 
+from rules import brand_names
 from rules.product_types import matches, product_types
 
 # 상위 몇 개를 보는지
@@ -125,6 +126,47 @@ def change_present(기대: bool, 결과: dict, 메타: dict) -> Judgement:
     return (not 있는, f"순위 변화가 있는 카드: {있는}" if 있는 else "")
 
 
+def min_items(기대: int, 결과: dict, 메타: dict) -> Judgement:
+    """결과 카드가 이 수 이상이다. 조건을 좁혀도 결과가 비거나 몇 개만 남지 않는지 본다."""
+    수 = len(_카드들(결과))
+    return (수 >= 기대, f"결과 카드 {수}개")
+
+
+def budget_first(기대: int, 결과: dict, 메타: dict) -> Judgement:
+    """이 가격 이하인 카드가 모두 이 가격을 넘는 카드보다 앞에 있다. 결과가 비면 실패다.
+
+    조건 수정에서 예산을 지킨 상품이 모자라 예산 밖 상품을 함께 실었을 때의 순서다.
+    """
+    카드들 = _카드들(결과)
+    if not 카드들:
+        return False, "결과 카드가 없다"
+    넘은_뒤 = False
+    for 순위, 카드 in enumerate(카드들, start=1):
+        가격 = 카드.get("price")
+        if 가격 is None or 가격 > 기대:
+            넘은_뒤 = True
+        elif 넘은_뒤:
+            return False, f"{순위}위 {카드['productId']} 가격 {가격}이 예산 밖 카드 뒤에 있다"
+    return True, ""
+
+
+def brand_all(기대: str, 결과: dict, 메타: dict) -> Judgement:
+    """결과 카드가 모두 이 브랜드다. 결과가 비면 실패다.
+
+    브랜드를 말한 검색이 그 브랜드로 좁혀졌는지 본다. 상위 몇 개가 아니라 전부를 본다.
+    한 장이라도 다른 브랜드면 좁힌 것이 아니다.
+    """
+    카드들 = _카드들(결과)
+    if not 카드들:
+        return False, "결과 카드가 없다"
+    다른 = [
+        f"{카드['productId']} {(메타.get(카드['productId']) or {}).get('brand')}"
+        for 카드 in 카드들
+        if not brand_names.same((메타.get(카드["productId"]) or {}).get("brand"), 기대)
+    ]
+    return (not 다른, f"다른 브랜드: {', '.join(다른)}" if 다른 else "")
+
+
 def conditions_cover(기대: dict[str, bool], 결과: dict, 메타: dict) -> Judgement:
     """홈 환경 결과의 필요한 기능마다 보유 제품이 채웠는지(covered). 기능 목록도 같아야 한다.
 
@@ -178,6 +220,9 @@ CHECKS: dict[str, Callable[[Any, dict, dict], Judgement]] = {
     "non_empty": non_empty,
     "alternatives_min_score": alternatives_min_score,
     "change_present": change_present,
+    "min_items": min_items,
+    "budget_first": budget_first,
+    "brand_all": brand_all,
     "conditions_cover": conditions_cover,
     "items_empty": items_empty,
     "replace_target_in": replace_target_in,

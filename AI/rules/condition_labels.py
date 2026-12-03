@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from contracts.query_spec import QuerySpec
+from rules import brand_names
 from contracts.result import QuerySummary
 
 # 값 앞뒤에 붙일 말. 표에 없는 키는 값을 그대로 쓴다.
@@ -46,8 +47,9 @@ def feature_labels(features: dict[str, Any]) -> list[str]:
 
 
 def summarize(spec: QuerySpec, raw_query: str | None) -> QuerySummary:
-    """결과의 query 칸. 특징 조건을 읽는 말로 바꾼 것 뒤에 문장 조건 원문을 잇는다."""
-    조건 = feature_labels(spec.features) + [c for c in spec.conditions if c.strip()]
+    """결과의 query 칸. 브랜드, 특징 조건을 읽는 말로 바꾼 것, 문장 조건 원문 순서다."""
+    브랜드 = [f"브랜드 {brand_names.label(spec.brand)}"] if spec.brand else []
+    조건 = 브랜드 + feature_labels(spec.features) + [c for c in spec.conditions if c.strip()]
     return QuerySummary(
         raw=raw_query or "",
         category=spec.category,

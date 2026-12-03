@@ -94,6 +94,7 @@
   "bundles": [],
   "excluded": [],
   "clarify": null,
+  "notice": null,
   "conditions": [
     {
       "key": "UV_PROTECT",
