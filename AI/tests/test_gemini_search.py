@@ -217,3 +217,23 @@ def test_자세히_찾은_리뷰_수_0으로_바꾼다(monkeypatch):
     있는 = {"brand": "CLIO", "name": "킬래쉬 마스카라", "feature_json": {}}
     [상품] = product_crawler.find_by_type("eye", "마스카라", 5, [있는])["products"]
     assert 상품["review_count"] == 0
+
+
+def test_상품이_아닌_항목은_빼고_나머지_상품을_이어서_본다(monkeypatch):
+    목록 = _마스카라.replace('{"products": [', '{"products": [null, "글", [], ')
+    client = _모델(_답("글", 출처=1), _답(목록), *[_답("기억")] * 6)
+    monkeypatch.setattr(product_crawler, "genai", NS(Client=lambda **_: client))
+    결과 = product_crawler.find_by_type("eye", "마스카라", 1, [])
+    assert [p["name"] for p in 결과["products"]] == ["킬래쉬 마스카라"]
+
+
+@pytest.mark.parametrize("답", [
+    '{"products": null}', '{"products": {"name": "가"}}', '{"products": "없음"}', "{}", "[]", "null",
+])
+def test_상품_목록이_아닌_답은_상품이_없는_것으로_본다(답):
+    assert product_crawler._parse_response(답) == []
+
+
+def test_JSON_이_아닌_답은_실패로_알린다():
+    with pytest.raises(ValueError):
+        product_crawler._parse_response("찾지 못했습니다")

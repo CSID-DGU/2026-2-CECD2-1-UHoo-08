@@ -246,11 +246,17 @@ def find_ingredients(products: List[Dict[str, Any]]) -> List[List[str] | None]:
 # ── DB 저장 ────────────────────────────────────────────────────────────────
 
 def _parse_response(text: str) -> List[Dict[str, Any]]:
+    """답의 상품 목록. 모양이 어긋난 항목은 뺀다. JSON 이 아니면 예외다."""
     cleaned = text.strip()
     if cleaned.startswith("```"):
         cleaned = re.sub(r"^```[a-z]*\n?", "", cleaned)
         cleaned = re.sub(r"\n?```$", "", cleaned)
-    return json.loads(cleaned).get("products", [])
+    data = json.loads(cleaned)
+    products = data.get("products") if isinstance(data, dict) else None
+    if not isinstance(products, list):
+        print("[크롤러] 답에 상품 목록이 없다")
+        return []
+    return [product for product in products if isinstance(product, dict)]
 
 
 def _upsert_product(product: Dict[str, Any], category: str) -> Optional[str]:
