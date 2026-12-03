@@ -7,6 +7,7 @@ import {
 } from "../../api/priceTrackingApi";
 import { PageHeader } from "../../components/common/PageHeader";
 import { Toggle } from "../../components/common/Toggle";
+import { StorePriceRow } from "../../components/product/StorePriceRow";
 import AppLayout from "../../layouts/AppLayout";
 
 const TABS = [
@@ -168,30 +169,13 @@ export function PriceHistoryPage() {
             <h2 className="mt-4 text-body1 text-gray-500">구매처별 현재가</h2>
             <div className="mt-3 grid gap-2">
               {data.stores.map((store) => (
-                <div
+                <StorePriceRow
                   key={store.storeName}
-                  className={`flex items-center justify-between rounded-xl px-4 py-3 ${
-                    store.isLowest
-                      ? "border border-primary-100 bg-primary-50"
-                      : "bg-gray-100"
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-body2 text-gray-500">{store.storeName}</span>
-                    {store.isLowest && (
-                      <span className="rounded-full bg-primary-700 px-2 py-0.5 text-[11px] text-white">
-                        최저
-                      </span>
-                    )}
-                  </div>
-                  <span
-                    className={`text-body2 ${
-                      store.isLowest ? "font-semibold text-primary-500" : "text-gray-500"
-                    }`}
-                  >
-                    {fmt(store.price)}
-                  </span>
-                </div>
+                  storeName={store.storeName}
+                  price={store.price}
+                  isLowest={store.isLowest}
+                  purchaseUrl={store.purchaseUrl}
+                />
               ))}
             </div>
           </>
