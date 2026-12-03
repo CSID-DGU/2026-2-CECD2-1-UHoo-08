@@ -20,6 +20,8 @@ PROMPT = """너는 화장품 상품 이미지 분석 전문가이다.
 {
   "product_name": null,
   "brand": null,
+  "product_name_ko": null,
+  "brand_ko": null,
   "category": {
     "main": null,
     "sub": null
@@ -40,6 +42,8 @@ category.main에는 위 카테고리 중 하나를 넣어라. 세부 유형이 �
 category.sub에는 위 세부 제품 유형을 글자 그대로 넣어라. 목록에 없는 유형이면 null.
 
 [규칙]
+- product_name: 가장 큰 글자 하나만 쓰지 말고, 제품을 구별하는 이름과 제품 종류를 이어서 모두 적는다. 브랜드, 용량, SPF/PA는 빼라. 예: NEO / CUSHION MATTE → NEO CUSHION MATTE
+- product_name_ko, brand_ko: 위에서 읽은 이름과 브랜드의 한글 표기. 영문이면 한글로 옮겨 적고, 포장에 없는 말을 더하지 않는다.
 - detected_objects: 이미지에서 읽히는 모든 텍스트를 넣어라.
 - package_claims: 패키지에 표시된 효능/특징/마케팅 문구만 넣어라.
 - brand: 영문 대문자로 표기 (예: HERA, LANEIGE, PRETTYSKIN)
@@ -77,4 +81,4 @@ def parse_image(image_bytes: bytes) -> ExtractedProduct:
     if raw.startswith("```"):
         raw = raw.strip("`").removeprefix("json").strip()
 
-    return ExtractedProduct(**json.loads(raw))
+    return ExtractedProduct.from_answer(json.loads(raw))

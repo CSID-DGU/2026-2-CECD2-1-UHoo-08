@@ -11,6 +11,7 @@ export interface StoreInfo {
   storeName: string;
   price: number;
   isLowest: boolean;
+  purchaseUrl: string | null;
 }
 
 export interface ProductDetail {

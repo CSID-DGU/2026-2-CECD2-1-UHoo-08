@@ -16,6 +16,7 @@ import com.capstone.backend.domain.pricetracking.repository.PriceTrackingReposit
 import com.capstone.backend.domain.product.entity.Product;
 import com.capstone.backend.domain.product.repository.PriceHistoryRepository;
 import com.capstone.backend.domain.product.repository.ProductRepository;
+import com.capstone.backend.domain.product.service.StoreLinks;
 import com.capstone.backend.domain.user.entity.User;
 import com.capstone.backend.domain.user.repository.UserRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -253,12 +254,17 @@ public class PriceTrackingServiceImpl implements PriceTrackingService {
                     product.getStores(), new TypeReference<>() {});
             return storeList.stream()
                     .filter(s -> Boolean.TRUE.equals(s.get("isLowest")))
-                    .map(s -> (String) s.get("purchaseUrl"))
-                    .findFirst().orElse(null);
+                    .findFirst()
+                    .map(s -> storeLink(s, product))
+                    .orElse(null);
         } catch (Exception e) {
             log.warn("Failed to parse stores JSON: {}", e.getMessage());
             return null;
         }
+    }
+
+    private static String storeLink(Map<String, Object> store, Product product) {
+        return StoreLinks.resolve((String) store.get("storeName"), (String) store.get("purchaseUrl"), product);
     }
 
     private List<PriceTrackingDetailResponse.StoreInfo> parseStores(Product product) {
@@ -270,7 +276,7 @@ public class PriceTrackingServiceImpl implements PriceTrackingService {
                     .storeName((String) s.get("storeName"))
                     .price(((Number) s.get("price")).intValue())
                     .isLowest(Boolean.TRUE.equals(s.get("isLowest")))
-                    .purchaseUrl((String) s.get("purchaseUrl"))
+                    .purchaseUrl(storeLink(s, product))
                     .build()).collect(Collectors.toList());
         } catch (Exception e) {
             log.warn("Failed to parse stores JSON: {}", e.getMessage());

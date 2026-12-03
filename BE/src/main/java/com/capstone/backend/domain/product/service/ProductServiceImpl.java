@@ -119,7 +119,14 @@ public class ProductServiceImpl implements ProductService {
         if (product.getStores() != null) {
             try {
                 stores = objectMapper.readValue(product.getStores(),
-                        new TypeReference<List<ProductDetailResponse.StoreInfo>>() {});
+                        new TypeReference<List<ProductDetailResponse.StoreInfo>>() {}).stream()
+                        .map(store -> ProductDetailResponse.StoreInfo.builder()
+                                .storeName(store.getStoreName())
+                                .price(store.getPrice())
+                                .isLowest(store.getIsLowest())
+                                .purchaseUrl(StoreLinks.resolve(store.getStoreName(), store.getPurchaseUrl(), product))
+                                .build())
+                        .toList();
             } catch (Exception e) {
                 log.warn("stores 파싱 실패 productId={}: {}", productId, e.getMessage());
             }

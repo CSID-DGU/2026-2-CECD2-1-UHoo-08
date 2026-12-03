@@ -8,6 +8,7 @@ import { ProductThumbnail } from "../../components/common/ProductThumbnail";
 import { beginSearchAnalysis, withDeadline } from "../../lib/searchAnalysis";
 import AppLayout from "../../layouts/AppLayout";
 import { CompatibilityNotice } from "../../components/product/CompatibilityNotice";
+import { StorePriceRow } from "../../components/product/StorePriceRow";
 
 function fmt(n: number | null | undefined) {
   if (n == null) return null;
@@ -225,22 +226,13 @@ export function ProductDetailPage() {
             <h2 className="text-body1 text-gray-500">구매처별 가격</h2>
             <div className="mt-3 grid gap-2">
               {product.stores.map((store: StoreInfo) => (
-                <div
+                <StorePriceRow
                   key={store.storeName}
-                  className={`flex items-center justify-between rounded-xl px-4 py-3 ${
-                    store.isLowest ? "border border-primary-100 bg-primary-50" : "bg-gray-100"
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-body2 text-gray-500">{store.storeName}</span>
-                    {store.isLowest && (
-                      <span className="rounded-full bg-primary-700 px-2 py-0.5 text-[11px] text-white">최저</span>
-                    )}
-                  </div>
-                  <span className={`text-body2 ${store.isLowest ? "font-semibold text-primary-500" : "text-gray-500"}`}>
-                    {store.price.toLocaleString("ko-KR")}원
-                  </span>
-                </div>
+                  storeName={store.storeName}
+                  price={store.price}
+                  isLowest={store.isLowest}
+                  purchaseUrl={store.purchaseUrl}
+                />
               ))}
             </div>
           </section>
