@@ -9,7 +9,7 @@ from bs4 import BeautifulSoup
 
 from config import settings
 from models.extracted_product import ExtractedProduct
-from services.oliveyoung_page import is_oliveyoung
+from services.oliveyoung_page import goods_url, is_oliveyoung
 
 _scraper = cloudscraper.create_scraper()
 
@@ -103,4 +103,5 @@ def parse_nfc_url(url: str) -> ExtractedProduct:
     extracted.image_url = scraped["image_url"] or None
     # 올리브영 상품 페이지의 제목은 그대로 정식 상품명이다
     extracted.official_name = (title or None) if is_oliveyoung(urlparse(url).hostname or "") else None
+    extracted.official_url = goods_url(url)
     return extracted

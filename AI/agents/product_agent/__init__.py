@@ -85,6 +85,8 @@ def _known_as(product: ExtractedProduct, row: dict) -> ExtractedProduct:
 
 
 def _save_enrichment(product_id: str, product: ExtractedProduct, enriched: dict, later: Optional[Callable]) -> None:
+    if product.official_url:
+        enriched = {**enriched, "oliveyoung_url": product.official_url}
     save_enriched(product_id, enriched, later)
     category, feature_json = _category_of(product), enriched.get("product_features")
     if feature_json and category:

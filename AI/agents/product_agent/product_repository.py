@@ -145,6 +145,17 @@ def save_new_product(product: dict) -> str:
     return res.data[0]["product_id"]
 
 
+def _saved_urls(product_id: str) -> dict[str, str]:
+    """이미 저장한 판매처 이름 → 구매 주소. 가격을 새로 읽어도 주소는 지킨다."""
+    res = get_supabase().table("products").select("stores").eq("product_id", product_id).limit(1).execute()
+    stores = next((row.get("stores") for row in res.data or []), None)
+    return {
+        store["storeName"]: store["purchaseUrl"]
+        for store in (stores if isinstance(stores, list) else [])
+        if store.get("storeName") and store.get("purchaseUrl")
+    }
+
+
 def save_enriched(product_id: str, enriched: dict, later: Optional[Callable] = None) -> None:
     """Gemini 보강 결과를 products 테이블에 upsert.
 
@@ -160,6 +171,10 @@ def save_enriched(product_id: str, enriched: dict, later: Optional[Callable] = N
     original_price = price_data.get("original_price") or None
     savings = (original_price - lowest_price) if (original_price and lowest_price) else None
 
+    urls = _saved_urls(product_id)
+    if enriched.get("oliveyoung_url"):
+        urls["올리브영"] = enriched["oliveyoung_url"]
+
     best_platform = best.get("platform", "")
     stores = [
         {
@@ -167,6 +182,8 @@ def save_enriched(product_id: str, enriched: dict, later: Optional[Callable] = N
             "price": opt.get("final_price"),
             "shippingInfo": "무료배송" if not opt.get("shipping_fee") else f"배송비 {opt['shipping_fee']}원",
             "isLowest": opt.get("platform") == best_platform,
+            # 모르는 주소는 담지 않는다
+            **({"purchaseUrl": urls[opt["platform"]]} if opt.get("platform") in urls else {}),
         }
         for opt in options
         # 가격을 모르는 매장은 빼야 한다. 화면이 가격을 숫자로 읽는다

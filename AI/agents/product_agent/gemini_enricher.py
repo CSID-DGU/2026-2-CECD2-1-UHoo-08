@@ -13,7 +13,7 @@ from prompts.gemini_extraction import (
     build_prompt,
     build_search_prompt,
 )
-from services.oliveyoung_page import is_oliveyoung, page_names, product_name
+from services.oliveyoung_page import cited_goods_url, is_oliveyoung, page_names, product_name
 
 # TODO(llm): services.llm 은 OpenAI 호환 채팅만 다룬다. 이쪽은 google_search 도구를
 #            함께 넘기는 호출이라 같은 래퍼에 넣으면 둘 다 어색해진다. 웹 검색을
@@ -107,6 +107,8 @@ def enrich_product(product: ExtractedProduct, need_official_name: bool = False) 
             enriched = _parse_json(_answer_text(response.content))
             if official_name:
                 enriched["official_name"] = official_name
+                # 이름을 확인한 검색이 인용한 상품 페이지다
+                enriched["oliveyoung_url"] = cited_goods_url(sources)
             return enriched
         except (ValueError, json.JSONDecodeError) as e:
             last_error = e

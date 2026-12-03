@@ -9,6 +9,7 @@ class ExtractedProduct(BaseModel):
     product_name_ko: str | None = None # 제품 이름의 한글 표기. 상품 목록과 견줄 때만 쓴다
     brand_ko: str | None = None        # 브랜드의 한글 표기. 상품 목록과 견줄 때만 쓴다
     official_name: str | None = None   # 올리브영 상품 페이지에서 확인한 상품명
+    official_url: str | None = None    # 올리브영 상품 페이지 주소
     category: dict | None = None       # {"main": base|sun|lip|skincare|eye|cheek, "sub": ...}
     attributes: dict | None = None     # {"shade", "type", "volume", "unit"}
     package_claims: list[str] = []
