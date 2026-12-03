@@ -27,3 +27,6 @@ __pycache__/
 
 # Model cache (HuggingFace 등)
 .cache/
+
+# 상품 채우기 미리보기
+/.product_preview/

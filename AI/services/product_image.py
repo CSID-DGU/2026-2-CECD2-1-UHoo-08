@@ -154,10 +154,14 @@ def _download(image_url: str, referer: Optional[str] = None) -> Optional[Tuple[b
 
 # ── Storage 업로드 ─────────────────────────────────────────────────────────
 
+def _storage_path(product_id: str, content_type: str) -> str:
+    return f"{product_id}.{_EXT_BY_TYPE.get(content_type, 'jpg')}"
+
+
 def store_image(product_id: str, image_bytes: bytes, content_type: str) -> Optional[str]:
     """Supabase Storage에 업로드 후 public URL 반환."""
     sb = get_supabase()
-    path = f"{product_id}.{_EXT_BY_TYPE.get(content_type, 'jpg')}"
+    path = _storage_path(product_id, content_type)
     try:
         sb.storage.from_(STORAGE_BUCKET).upload(
             path=path,
@@ -168,6 +172,14 @@ def store_image(product_id: str, image_bytes: bytes, content_type: str) -> Optio
     except Exception as e:
         print(f"[이미지] Storage 업로드 실패 {product_id}: {e}")
         return None
+
+
+def remove_image(product_id: str, content_type: str) -> None:
+    """store_image 로 올린 이미지를 지운다. 지우지 못하면 알리기만 한다."""
+    try:
+        get_supabase().storage.from_(STORAGE_BUCKET).remove([_storage_path(product_id, content_type)])
+    except Exception as e:
+        print(f"[이미지] Storage 삭제 실패 {product_id}: {e}")
 
 
 # ── 공개 함수 ──────────────────────────────────────────────────────────────
