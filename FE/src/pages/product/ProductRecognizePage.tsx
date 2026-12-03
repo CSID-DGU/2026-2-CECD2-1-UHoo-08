@@ -1,19 +1,22 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Package } from "lucide-react";
-import { getProductDetail, type RecognizeResult } from "../../api/productApi";
+import { getProductDetail, recordProductView, type RecognizeResult } from "../../api/productApi";
 import { PageHeader } from "../../components/common/PageHeader";
 import AppLayout from "../../layouts/AppLayout";
+import { beginSearchAnalysis, withDeadline } from "../../lib/searchAnalysis";
+
+const START_TIMEOUT_MS = 30_000;
 
 export function ProductRecognizePage() {
   const navigate = useNavigate();
   const { state } = useLocation() as {
-    // next: 검색에서 찍었으면 "detail"(제품 상세로), 추천 흐름에서 왔으면 비어 있다.
-    state: { result: RecognizeResult; next?: "detail" } | null;
+    // next: 검색에서 찍었으면 "report"(바로 분석해 보고서로), 추천 흐름에서 왔으면 비어 있다.
+    state: { result: RecognizeResult; next?: "report" } | null;
   };
 
   const result = state?.result;
-  const toDetail = state?.next === "detail";
+  const toReport = state?.next === "report";
 
   const productId = result?.productId ?? null;
   const givenImageUrl = result?.imageUrl ?? null;
@@ -21,6 +24,17 @@ export function ProductRecognizePage() {
     productId: string;
     url: string | null;
   } | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState("");
+  // 화면이 다시 그려지기 전에 또 눌러도 한 번만 시작하고, 떠난 뒤 온 응답으로는 이동하지 않는다.
+  const submitting = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
   // 인식 응답에는 이미지가 없어서 제품 상세에서 가져온다.
@@ -43,10 +57,34 @@ export function ProductRecognizePage() {
     (detailImage?.productId === productId ? detailImage?.url : null);
   const imageUrl = foundUrl && foundUrl !== failedUrl ? foundUrl : null;
 
+  /** 바로 분석을 시작한다. 시간이 초과돼 다시 눌러도 앞선 요청을 이어받아 분석이 겹치지 않는다. */
+  async function startReport(id: string, name: string) {
+    if (submitting.current) return;
+    submitting.current = true;
+    setStarting(true);
+    setStartError("");
+    // 상품 상세를 거치지 않으므로 최근 본 상품은 여기서 남긴다.
+    recordProductView(id).catch(() => {});
+    try {
+      const { data } = await withDeadline(beginSearchAnalysis(name, id), START_TIMEOUT_MS);
+      if (!mounted.current) return;
+      navigate("/recommendation/loading", {
+        state: { jobId: data.jobId, productName: name, productId: id },
+      });
+    } catch {
+      if (mounted.current) {
+        setStartError("분석을 시작하지 못했어요. 피부 프로필과 연결 상태를 확인하고 다시 시도해주세요.");
+      }
+    } finally {
+      submitting.current = false;
+      if (mounted.current) setStarting(false);
+    }
+  }
+
   function handleConfirm() {
     if (!result?.productId) return;
-    if (toDetail) {
-      navigate(`/product/${result.productId}`, { replace: true });
+    if (toReport) {
+      void startReport(result.productId, result.name);
       return;
     }
     navigate("/recommendation/extra-info", {
@@ -94,13 +132,18 @@ export function ProductRecognizePage() {
         )}
 
         <div className="mt-auto grid gap-3">
+          {startError && (
+            <p role="alert" className="mt-4 text-caption text-gray-400">
+              {startError}
+            </p>
+          )}
           <button
             className="h-14 w-full rounded-xl bg-primary-600 text-body1 font-semibold text-white disabled:opacity-50"
-            disabled={!result?.productId}
+            disabled={!result?.productId || starting}
             onClick={handleConfirm}
             type="button"
           >
-            {toDetail ? "맞아요, 제품 보기" : "맞아요, 추천받기"}
+            {starting ? "분석을 준비하고 있어요…" : startError ? "다시 시도" : "맞아요, 추천받기"}
           </button>
           <button
             className="h-12 w-full rounded-xl border border-gray-200 text-body2 text-gray-500"

@@ -1,6 +1,6 @@
-import { Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
+import type { ReactNode } from "react";
+import { Package, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { ResultItem } from "../../api/recommendationQueryApi";
-import { ProductThumbnail } from "../common/ProductThumbnail";
 import { BoldText } from "../common/BoldText";
 import { won as formatWon } from "../../lib/format";
 import { mockItemSummary } from "../../mocks/unready";
@@ -50,19 +50,22 @@ const won = (value: number | null) => formatWon(value, "가격 정보 없음");
  * 평가한 제품 하나(items[0])의 총점과 점수 분해를 보여준다. 신형식 breakdown 은 항목마다
  * score(0~100)와 weight(0~1)를 주고 총점은 둘을 곱해 더한 값이라, 항목을
  * "가중치 만큼의 만점 중 몇 점"(예: 28 / 30)으로 그린다. 가중치가 0인 항목은 총점에
- * 들어가지 않으니 뺀다. 비슷한 사람들 제품과 대체 제품은 검색 결과 화면이 아래에 그린다.
+ * 들어가지 않으니 뺀다. 비슷한 사람들 제품과 대체 제품은 부른 화면이 그린다.
+ * children 으로 주면 추천 상품과 피드백 사이에 들어간다.
  */
 export function EvaluationReport({
   item,
   onOpen,
   onFeedback,
   feedbackSent = false,
+  children,
 }: {
   item: ResultItem;
   onOpen: () => void;
   /** 있으면 아래에 '이 추천, 어땠나요?'를 보여준다. 검색 결과의 피드백 시트를 그대로 연다 */
   onFeedback?: (liked: boolean) => void;
   feedbackSent?: boolean;
+  children?: ReactNode;
 }) {
   const total = item.totalScore;
   const weighted = (item.breakdown ?? []).filter((row) => row.weight > 0);
@@ -97,9 +100,8 @@ export function EvaluationReport({
             <span className="text-body1"> 점</span>
           </p>
           <p className="mt-3 text-caption text-primary-300">{scoreLabel(total)}</p>
-          <span aria-hidden="true" className="absolute right-10 top-4 h-[84px] w-[84px] rounded-full bg-gray-400" />
-          <span aria-hidden="true" className="absolute right-5 top-14 h-[60px] w-[60px] rounded-full bg-primary-700" />
-          <Sparkles aria-hidden="true" className="absolute right-[62px] top-[66px] h-6 w-6 text-white" />
+          <span aria-hidden="true" className="absolute -right-3 top-2.5 h-[82px] w-[116px] rounded-[50%] bg-gray-400" />
+          <span aria-hidden="true" className="absolute right-4 top-[58px] h-[52px] w-[66px] rounded-[50%] bg-primary-500" />
         </div>
       )}
 
@@ -143,7 +145,10 @@ export function EvaluationReport({
       {/* AI 가 분석한 이유 */}
       {item.reason && (
         <div className="mt-3 rounded-xl border border-primary-100 bg-primary-50 p-4">
-          <h2 className="text-body2 font-semibold text-primary-600">AI가 분석한 추천 이유</h2>
+          <h2 className="flex items-center gap-1 text-body2 font-semibold text-primary-600">
+            <Sparkles aria-hidden="true" className="h-4 w-4" />
+            AI가 분석한 추천 이유
+          </h2>
           <p className="mt-2 text-caption leading-6 text-slate-600">{item.reason}</p>
           {badges.length > 0 && (
             <ul className="mt-3 grid gap-1.5">
@@ -158,18 +163,18 @@ export function EvaluationReport({
         </div>
       )}
 
-      {/* 평가한 제품 */}
-      <h2 className="mt-5 text-base font-semibold text-slate-800">평가한 제품</h2>
+      {/* 평가한 제품. 시안의 이름은 추천 상품이다 */}
+      <h2 className="mt-5 text-base font-semibold text-slate-800">추천 상품</h2>
       <button
         type="button"
         onClick={onOpen}
-        className="mt-3 flex w-full items-center gap-4 rounded-xl border border-primary-300 bg-white p-4 text-left"
+        className="mt-3 flex w-full items-center gap-4 rounded-xl border border-primary-300 bg-primary-50 p-4 text-left"
       >
-        <div className="grid h-[64px] w-[64px] shrink-0 place-items-center overflow-hidden rounded-xl bg-primary-50">
+        <div className="grid h-[64px] w-[64px] shrink-0 place-items-center overflow-hidden rounded-xl bg-white">
           {item.imageUrl ? (
             <img src={item.imageUrl} alt="" className="h-full w-full object-contain" />
           ) : (
-            <ProductThumbnail className="h-full w-full bg-primary-50" shape={item.name.includes("쿠션") ? "cushion" : "bottle"} />
+            <Package aria-hidden="true" className="h-7 w-7 text-primary-300" strokeWidth={1.5} />
           )}
         </div>
         <div className="min-w-0 flex-1">
@@ -184,6 +189,8 @@ export function EvaluationReport({
           </div>
         )}
       </button>
+
+      {children}
 
       {onFeedback && (
         <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">

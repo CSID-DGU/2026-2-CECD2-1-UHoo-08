@@ -8,7 +8,7 @@ import types
 import pytest
 
 from graph.nodes import discovery as 노드
-from services import product_meta, search_text
+from services import product_meta, product_vector, search_text
 
 _기준 = "b1"
 
@@ -16,7 +16,7 @@ _기준 = "b1"
 @pytest.fixture
 def 대역(monkeypatch):
     def 세우기(메타: dict | None = None, 벡터=..., 맥락=("쿠션을 찾아봄",)):
-        기록: dict = {"임베딩": [], "맥락": [], "벡터_조회": []}
+        기록: dict = {"임베딩": [], "맥락": [], "벡터_조회": [], "벡터_준비": []}
         메타 = {_기준: {"name": "글로우 쿠션", "brand": "A", "category": "base", "price": 20000}} \
             if 메타 is None else 메타
 
@@ -26,6 +26,10 @@ def 대역(monkeypatch):
         async def embed(text):
             기록["임베딩"].append(text)
             return [0.1]
+
+        async def 벡터_준비(*인자):
+            assert 기록["벡터_조회"] == []
+            기록["벡터_준비"].append(인자)
 
         def get_product_meta_with_vec(pid):
             기록["벡터_조회"].append(pid)
@@ -39,6 +43,7 @@ def 대역(monkeypatch):
 
         monkeypatch.setattr(product_meta, "ensure", ensure)
         monkeypatch.setattr(search_text, "embed", embed)
+        monkeypatch.setattr(product_vector, "ensure", 벡터_준비)
         import db
         for 이름, 모듈 in (
             ("product_reader", types.SimpleNamespace(get_product_meta_with_vec=get_product_meta_with_vec)),
@@ -68,6 +73,14 @@ async def test_기준_상품을_후보_하나로_두고_카테고리를_채운�
     assert 결과["query_spec"]["category"] == "base"
     assert _기준 in 결과["product_meta"]
     assert 결과["intent_vector"] == [0.1]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("기준", ["SELF", "OTHER", "POPULAR"])
+async def test_맥락을_찾기_전에_특징_벡터를_준비한다(대역, 기준):
+    기록 = 대역({_기준: {"name": "쿠션", "category": "base", "feature_json": {"finish": "매트"}}})
+    await 노드.discovery(_상태(query_spec={"request_type": "EVALUATE", "target": 기준}))
+    assert 기록["벡터_준비"] == [(_기준, "base", {"finish": "매트"})]
 
 
 @pytest.mark.asyncio
