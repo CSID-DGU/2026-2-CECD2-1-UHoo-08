@@ -334,3 +334,138 @@ async def test_성분_부품이_없으면_제외_성분은_건너뛴다(대역, 
         "query_spec": {"request_type": "SEARCH", "exclude_ingredients": ["레티놀"]},
     })
     assert [c["product_id"] for c in 나옴["candidates"]] == ["p1"]
+
+
+# 브랜드
+
+def _브랜드_질의(**더):
+    return {
+        "scenario": "S2_SEARCH", "raw_query": "닥터지 크림", "user_id": "u1",
+        "query_spec": {"request_type": "SEARCH", "category": "skincare", "brand": "DR.G", **더},
+    }
+
+
+@pytest.mark.asyncio
+async def test_브랜드를_말하면_넓게_찾아_그_브랜드_상품만_남긴다(대역):
+    메타 = {**_메타("p1", "p3", brand="HERA"), **_메타("p2", brand="DR.G")}
+    기록 = 대역({("닥터지 크림", "skincare"): _찾은(("p1", 0.9), ("p2", 0.8), ("p3", 0.7))}, 메타)
+
+    나옴 = await 노드.retrieve(_브랜드_질의())
+
+    assert 기록["검색"] == [("닥터지 크림", "skincare", 노드.브랜드_검색_수)]
+    assert [후보["product_id"] for 후보 in 나옴["candidates"]] == ["p2"]
+    assert "brand_fallback" not in 나옴 and "query_spec" not in 나옴
+
+
+@pytest.mark.asyncio
+async def test_그_브랜드에_맞는_상품이_없으면_브랜드를_빼고_다시_찾는다(대역):
+    메타 = _메타("p1", "p2", brand="HERA")
+    기록 = 대역({("닥터지 크림", "skincare"): _찾은(("p1", 0.9), ("p2", 0.8))}, 메타)
+
+    나옴 = await 노드.retrieve(_브랜드_질의())
+
+    assert [개수 for _, _, 개수 in 기록["검색"]] == [노드.브랜드_검색_수, 노드.기본_검색_수]
+    assert [후보["product_id"] for 후보 in 나옴["candidates"]] == ["p1", "p2"]
+    # 조건 칩과 결과가 어긋나지 않게 질의에서도 브랜드를 지운다
+    assert 나옴["brand_fallback"] == "DR.G"
+    assert 나옴["query_spec"]["brand"] is None
+
+
+@pytest.mark.asyncio
+async def test_조건_수정_재정렬도_브랜드를_지킨다(대역):
+    메타 = {**_메타("p1", brand="HERA"), **_메타("p2", brand="DR.G")}
+    대역({}, 메타)
+
+    나옴 = await 노드.retrieve({
+        **_브랜드_질의(), "scenario": "S7_REFINE", "refine_mode": "RERANK",
+        "candidates": [{"product_id": "p1", "similarity": 0.9}, {"product_id": "p2", "similarity": 0.8}],
+    })
+
+    assert [후보["product_id"] for 후보 in 나옴["candidates"]] == ["p2"]
+
+
+@pytest.mark.asyncio
+async def test_재정렬에서_브랜드_후보가_다_빠지면_브랜드_없이_새로_찾는다(대역, 성분_부품):
+    """이전 후보는 그 브랜드 상품뿐이라 다시 걸러도 빈다."""
+    메타 = {**_메타("p1", brand="DR.G"), **_메타("p2", "p3", brand="HERA")}
+    기록 = 대역({("닥터지 크림", "skincare"): _찾은(("p1", 0.9), ("p2", 0.8), ("p3", 0.7))}, 메타)
+
+    나옴 = await 노드.retrieve({
+        **_브랜드_질의(exclude_ingredients=["레티놀"]),
+        "scenario": "S7_REFINE", "refine_mode": "RERANK",
+        "candidates": [{"product_id": "p1", "similarity": 0.9}],
+    })
+
+    assert [개수 for _, _, 개수 in 기록["검색"]] == [노드.브랜드_검색_수, 노드.기본_검색_수]
+    assert [후보["product_id"] for 후보 in 나옴["candidates"]] == ["p2", "p3"]
+    assert 나옴["brand_fallback"] == "DR.G"
+    assert 나옴["query_spec"]["brand"] is None
+
+
+@pytest.mark.asyncio
+async def test_재정렬에서_다_빠져도_그_브랜드의_다른_상품이_있으면_브랜드를_지킨다(대역, 성분_부품):
+    메타 = _메타("p1", "p2", brand="DR.G")
+    대역({("닥터지 크림", "skincare"): _찾은(("p1", 0.9), ("p2", 0.8))}, 메타)
+
+    나옴 = await 노드.retrieve({
+        **_브랜드_질의(exclude_ingredients=["레티놀"]),
+        "scenario": "S7_REFINE", "refine_mode": "RERANK",
+        "candidates": [{"product_id": "p1", "similarity": 0.9}],
+    })
+
+    assert [후보["product_id"] for 후보 in 나옴["candidates"]] == ["p2"]
+    assert "brand_fallback" not in 나옴
+
+
+@pytest.mark.asyncio
+async def test_조건_수정에서_예산_때문에만_빠졌으면_브랜드를_지키고_예산_밖으로_채운다(대역):
+    """ "헤라 쿠션" 에서 "더 저렴하게" 를 누르면 상한이 헤라의 가장 싼 쿠션보다 낮아진다."""
+    메타 = {**_메타("p1", brand="HERA", price=40000), **_메타("p2", brand="LUNA", price=20000),
+            **_메타("p3", brand="HERA", price=47000)}
+    대역({("닥터지 크림", "skincare"): _찾은(("p2", 0.9), ("p3", 0.8))}, 메타)
+
+    나옴 = await 노드.retrieve({
+        **_브랜드_질의(brand="HERA", budget={"max": 38000}),
+        "scenario": "S7_REFINE", "refine_mode": "RERANK",
+        "candidates": [{"product_id": "p1", "similarity": 0.9}],
+    })
+
+    assert "brand_fallback" not in 나옴
+    assert [(후보["product_id"], 후보.get("over_budget")) for 후보 in 나옴["candidates"]] == [("p3", True)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("방식", ["RESEARCH", "RERANK"])
+@pytest.mark.parametrize("빠진", [
+    _메타("p1", brand="HERA", price=40000),                                        # 제외 성분이 들었다
+    _메타("p2", brand="HERA", price=40000, feature_json={"product_type": "토너"}),  # 종류가 다르다
+    _메타("p2", brand="HERA", price=None),                                         # 가격을 모른다
+])
+async def test_브랜드_상품이_예산_때문에만_빠진_것이_아니면_브랜드를_뺀다(대역, 성분_부품, 방식, 빠진):
+    """예산 밖으로 채울 수도 없어, 브랜드를 지키면 결과가 빈다."""
+    메타 = {**빠진, **_메타("p3", brand="LUNA", price=20000, feature_json={"product_type": "크림"})}
+    찾은 = _찾은(*((pid, 0.9) for pid in 메타))
+    대역({("크림", "skincare"): 찾은}, 메타, 맥락_벡터=["크림"])
+
+    나옴 = await 노드.retrieve({
+        **_브랜드_질의(brand="HERA", budget={"max": 38000}, exclude_ingredients=["레티놀"],
+                       features={"product_type": "크림"}),
+        "scenario": "S7_REFINE", "refine_mode": 방식, "candidates": 찾은,
+    })
+
+    assert 나옴["brand_fallback"] == "HERA"
+    assert 나옴["candidates"][0]["product_id"] == "p3"
+
+
+@pytest.mark.asyncio
+async def test_되살린_브랜드가_예산을_넘으면_예산_안의_다른_브랜드로_찾는다(대역):
+    메타 = {**_메타("p1", brand="HERA", price=40000), **_메타("p2", brand="LUNA", price=20000)}
+    대역({("닥터지 크림", "skincare"): _찾은(("p1", 0.9), ("p2", 0.8))}, 메타)
+
+    나옴 = await 노드.retrieve({
+        **_브랜드_질의(brand="HERA", budget={"max": 38000}),
+        "scenario": "S7_REFINE", "refine_mode": "RESEARCH", "brand_restored": True,
+    })
+
+    assert 나옴["brand_fallback"] == "HERA"
+    assert 나옴["candidates"][0]["product_id"] == "p2"
