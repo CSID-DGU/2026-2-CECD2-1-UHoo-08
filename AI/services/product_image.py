@@ -21,6 +21,7 @@ from google.genai import types
 
 from config import settings
 from db.supabase_client import get_supabase
+from rules.image_page import is_product_image, is_product_page
 
 STORAGE_BUCKET = "product_image"
 
@@ -28,9 +29,6 @@ _MIN_IMAGE_BYTES = 5_000
 _MAX_IMAGE_BYTES = 8_000_000
 _ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
 _EXT_BY_TYPE = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
-
-# 로고·배너·플레이스홀더가 og:image로 걸리는 경우를 걸러낸다
-_REJECT_HINTS = ("logo", "sprite", "placeholder", "noimage", "no_image", "default_")
 
 # 블로그·커뮤니티의 og:image는 제품컷이 아니라 본문 첫 사진인 경우가 많아 뒤로 미룬다
 _LOW_PRIORITY_HOSTS = (
@@ -101,12 +99,21 @@ def _meta_image(soup: BeautifulSoup, page_url: str) -> Optional[str]:
     return None
 
 
-def _looks_rejected(url: str) -> bool:
-    lowered = url.lower()
-    return any(hint in lowered for hint in _REJECT_HINTS)
+def _soup(content: bytes) -> BeautifulSoup:
+    """인코딩을 적지 않은 페이지가 있어, UTF-8 로 읽히면 UTF-8 로 읽는다."""
+    try:
+        return BeautifulSoup(content.decode("utf-8"), "html.parser")
+    except UnicodeDecodeError:
+        return BeautifulSoup(content, "html.parser")
 
 
-def _image_url_from_page(page_url: str) -> Optional[str]:
+def _title(soup: BeautifulSoup) -> str:
+    tag = soup.find("meta", property="og:title")
+    return ((tag.get("content") if tag else "") or (soup.title.text if soup.title else "")).strip()
+
+
+def _image_url_from_page(page_url: str, name: str) -> Optional[str]:
+    """그 상품의 페이지일 때만 대표 이미지 주소를 돌려준다."""
     try:
         res = _scraper.get(page_url, timeout=20, headers={"User-Agent": _UA})
     except Exception as e:
@@ -115,8 +122,11 @@ def _image_url_from_page(page_url: str) -> Optional[str]:
     if res.status_code != 200:
         return None
 
-    image_url = _meta_image(BeautifulSoup(res.content, "html.parser"), res.url)
-    if not image_url or _looks_rejected(image_url):
+    soup = _soup(res.content)
+    if not is_product_page(_title(soup), res.url, name):
+        return None
+    image_url = _meta_image(soup, res.url)
+    if not image_url or not is_product_image(image_url):
         return None
     if any(host in image_url.lower() for host in _LOW_PRIORITY_HOSTS):
         return None
@@ -195,7 +205,7 @@ def fetch_image(brand: str, name: str, hint_url: Optional[str] = None) -> Option
             return downloaded
 
     for page_url in _candidate_pages(brand, name):
-        image_url = _image_url_from_page(page_url)
+        image_url = _image_url_from_page(page_url, name)
         if not image_url:
             continue
         downloaded = _download(image_url, referer=page_url)

@@ -22,17 +22,17 @@ def _바로(함수: Callable, *인자) -> None:
     함수(*인자)
 
 
-def _fill_image(product_id: str, product: ExtractedProduct, enriched: Optional[dict] = None) -> None:
+def _fill_image(product_id: str, product: ExtractedProduct) -> None:
     """판매 페이지의 이미지를 찾아 저장한다. 실패해도 인식은 그대로 진행한다.
 
-    NFC 로 읽은 판매 페이지의 이미지를 먼저 쓰고, 없으면 보강에서 찾은 주소를 쓴다.
+    NFC 로 읽은 판매 페이지의 이미지를 먼저 쓴다. 보강에서 받은 주소는 모델이 지어내기도 해 쓰지 않는다.
     """
     try:
         ensure_product_image(
             product_id,
             product.brand or "",
             product.product_name or "",
-            hint_url=product.image_url or (enriched or {}).get("image_url"),
+            hint_url=product.image_url,
         )
     except Exception as e:
         print(f"[product_agent] 이미지 확보 실패 {product_id}: {e}")
@@ -131,7 +131,7 @@ def run(product: ExtractedProduct, later: Optional[Callable] = None) -> ProductR
         # 검증 안 된 외부 URL을 넣으면 대부분 403으로 깨진다.
         # 실제로 받아본 뒤 Storage 사본 URL만 image_url에 남긴다.
         늦음 = time.monotonic() - 시작 > _IMAGE_WAIT_LIMIT_S
-        (later if later and 늦음 else _바로)(_fill_image, new_id, product, enriched)
+        (later if later and 늦음 else _바로)(_fill_image, new_id, product)
         db_product = {"product_id": new_id}
         _save_enrichment(new_id, product, enriched, later)
     else:
@@ -146,7 +146,7 @@ def run(product: ExtractedProduct, later: Optional[Callable] = None) -> ProductR
 
     # 있던 상품의 이미지는 바꾸지 않고, 비어 있을 때만 채운다
     if needs_image:
-        (later or _바로)(_fill_image, db_product["product_id"], product, enriched)
+        (later or _바로)(_fill_image, db_product["product_id"], product)
 
     # 가격·리뷰·성분 결정: DB 캐시 우선, 없으면 Gemini 결과
     if not needs_enrich:

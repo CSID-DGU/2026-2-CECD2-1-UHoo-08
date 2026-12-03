@@ -59,7 +59,7 @@ def test_이미지가_비어_있으면_응답한_뒤에_판매_페이지에서_�
 
 
 @pytest.mark.parametrize("종류, 이미지, 쓴_주소", [
-    ("IMAGE", None, "https://shop/보강.jpg"),
+    ("IMAGE", None, None),
     ("NFC", "https://shop/og.jpg", "https://shop/og.jpg"),
 ])
 def test_새_제품은_판매_페이지의_이미지를_쓴다(monkeypatch, 찾은_이미지, 종류, 이미지, 쓴_주소):
