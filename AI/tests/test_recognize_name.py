@@ -100,10 +100,12 @@ def test_NFC_로_확인한_이름은_다시_찾지_않는다(monkeypatch, 저장
 
 
 @pytest.mark.parametrize("주소, 이름", [
-    ("https://www.oliveyoung.co.kr/store/goods", "아넷사 젤"),
-    ("https://oliveyoung.co.kr.evil.com/goods", None),
+    ("https://www.oliveyoung.co.kr/store/goods/getGoodsDetail.do?goodsNo=A000000250429", "아넷사 젤"),
+    ("https://www.oliveyoung.co.kr/store/goods", None),
+    ("https://www.oliveyoung.co.kr/store/display/getBrandShopDetail.do?onlBrndCd=A000124", None),
+    ("https://oliveyoung.co.kr.evil.com/goods?goodsNo=A000000250429", None),
 ])
-def test_올리브영_페이지의_제목만_정식_상품명이다(monkeypatch, 주소, 이름):
+def test_올리브영_상품_페이지의_제목만_정식_상품명이다(monkeypatch, 주소, 이름):
     monkeypatch.setattr(nfc_parser, "_scrape_oliveyoung", lambda _: {"title": "아넷사 젤", "label": "", "image_url": ""})
     답 = SimpleNamespace(content=json.dumps({"product_name": "젤", "brand": "ANESSA"}))
     monkeypatch.setattr(nfc_parser, "_client", SimpleNamespace(invoke=lambda _: 답))
