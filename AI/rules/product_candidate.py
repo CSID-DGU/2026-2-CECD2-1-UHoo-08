@@ -19,6 +19,9 @@ _판매가_하한 = 0.3
 _긴_이름 = 10
 # 그 카테고리에 넣지 않을 상품의 이름에 있는 말
 _선케어_이름 = re.compile(r"선\s?(크림|스크린|스틱|쿠션|세럼|로션)|썬|업\s선(\s|$)", re.IGNORECASE)
+_성분_아님 = re.compile(r"성분(\s*\(.*\))?$|기능성|^정제수$")
+# 전성분을 그대로 적은 상품이 있어 앞에서부터 자른다
+_성분_수 = 10
 _모르는_브랜드 = ("n/a", "na", "none", "null", "unknown", "-", "모름", "확인 못 함")
 _몸_이름 = re.compile(r"바디|헤어|스크럽 워시")
 _피부타입 = ("건성", "지성", "복합", "민감")
@@ -126,6 +129,12 @@ def _특징(특징: dict[str, Any], 허용값: dict[str, tuple[str, ...]], 키�
     return 결과
 
 
+def clean_ingredients(값: Any) -> list[str] | None:
+    """성분 이름만 남긴 목록. "주름 개선 기능성 성분" 처럼 이름이 아닌 설명과 정제수는 뺀다."""
+    이름들 = [이름 for 이름 in clean_list(값) or [] if not _성분_아님.search(이름)]
+    return 이름들[:_성분_수] or None
+
+
 def check_candidate(
     raw: dict[str, Any],
     category: str,
@@ -166,8 +175,9 @@ def check_candidate(
         return None, "판매가를 확인하지 못함"
 
     다듬은_특징 = _특징(특징, choices, [키 for 키 in keys if 키 != "product_type"])
+    다듬은_특징.pop("key_ingredient", None)
     다듬은_특징["product_type"] = 종류들[0] if len(종류들) == 1 else 종류들
-    성분 = clean_list(raw.get("key_ingredient")) or clean_list(특징.get("key_ingredient"))
+    성분 = clean_ingredients(raw.get("key_ingredient")) or clean_ingredients(특징.get("key_ingredient"))
     if 성분:
         다듬은_특징["key_ingredient"] = 성분
     리뷰_수 = _수(raw.get("review_count"), 0, 10_000_000)

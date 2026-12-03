@@ -20,7 +20,7 @@ from config import settings
 from db.supabase_client import get_supabase
 from prompts.gemini_extraction import FEATURE_SCHEMAS, build_search_prompt
 from prompts.product_types_text import PRODUCT_TYPE_RULE, category_label
-from rules.product_candidate import check_candidate, clean_list, find_duplicate
+from rules.product_candidate import check_candidate, clean_ingredients, find_duplicate
 from rules.product_types import CATEGORY_NAMES, CATEGORY_TYPES, product_types
 from services.gemini_search import organize, search_text
 from services.product_image import ensure_product_image, fetch_image, store_image
@@ -231,7 +231,7 @@ def find_ingredients(products: List[Dict[str, Any]]) -> List[List[str] | None]:
     client = genai.Client(api_key=settings.GEMINI_API_KEY)
     with ThreadPoolExecutor(max_workers=_LOOK_UP_WORKERS) as executor:
         return [
-            clean_list(detail.get("key_ingredient"))
+            clean_ingredients(detail.get("key_ingredient"))
             for detail in executor.map(lambda p: _look_up(client, p), products)
         ]
 

@@ -1,7 +1,7 @@
 """크롤러가 찾은 상품의 중복과 값 검사."""
 import pytest
 
-from rules.product_candidate import check_candidate, clean_name, find_duplicate, same_product
+from rules.product_candidate import check_candidate, clean_ingredients, clean_name, find_duplicate, same_product
 
 _허용값 = {"finish": ("매트", "쉬머", "글리터")}
 _키들 = ["product_type", "finish", "waterproof"]
@@ -152,3 +152,16 @@ def test_가격을_뒤에서_찾을_때는_가격이_없어도_남긴다():
 
 def test_구성_표기뿐인_이름은_버린다():
     assert "구성 표기" in _검사(name="(1+1 기획)")[1]
+
+
+def test_성분_이름이_아닌_설명은_뺀다():
+    값 = ["정제수", "판테놀", "주름 개선 기능성 성분", "자외선 차단 성분(SPF 35 / PA++)"]
+    assert clean_ingredients(값) == ["판테놀"]
+    assert clean_ingredients(["미백 성분"]) is None
+    assert len(clean_ingredients([f"성분{i}" for i in range(20)])) == 10
+
+
+def test_설명뿐인_성분은_특징에_남기지_않는다():
+    특징 = {"product_type": "마스카라", "key_ingredient": ["미백 성분"]}
+    상품, _ = check_candidate(_후보(feature_json=특징), "eye", "마스카라", {}, ["product_type", "key_ingredient"])
+    assert "key_ingredient" not in 상품["feature_json"]
