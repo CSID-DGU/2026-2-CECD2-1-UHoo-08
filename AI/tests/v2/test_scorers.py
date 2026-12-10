@@ -82,14 +82,21 @@ async def test_할인율로_점수를_낸다():
 
 @pytest.fixture
 def 후기(monkeypatch):
-    """후기 검색을 가짜로 둔다. 상품별 유사도 목록을 받는다."""
+    """후기 검색을 가짜로 둔다. 상품별 유사도 목록을 받는다.
+
+    값이 (유사도, 감성) 이면 감성을 함께 담고, 유사도만 있으면 감성 칸이 없는 옛 DB 응답처럼 둔다.
+    """
     def 세우기(상품별: dict):
         불린: list[str] = []
 
+        def _행(값):
+            if isinstance(값, tuple):
+                return {"review_id": "r", "review_text": "", "similarity": 값[0], "sentiment": 값[1]}
+            return {"review_id": "r", "review_text": "", "similarity": 값}
+
         def match_reviews(벡터, pid, 개수):
             불린.append(pid)
-            return [{"review_id": "r", "review_text": "", "similarity": s}
-                    for s in 상품별.get(pid, [])]
+            return [_행(값) for 값 in 상품별.get(pid, [])]
 
         모듈 = types.SimpleNamespace(match_reviews=match_reviews)
         import db
@@ -106,6 +113,58 @@ async def test_후기_유사도_평균으로_점수를_낸다(후기):
     결과 = await review([_상품("p1"), _상품("p2"), _상품("p3")], _맥락(intent_vector=[0.1]))
     # 1 을 넘는 유사도는 1 로 자른다. 후기가 없는 상품은 None
     assert 결과 == {"p1": pytest.approx(70), "p2": 100, "p3": None}
+
+
+@pytest.mark.asyncio
+async def test_감성이_분류되면_부호를_곱한_가중_평균으로_점수를_낸다(후기):
+    후기({
+        "긍정만": [(0.7, 1), (0.6, 1)],
+        "부정만": [(0.7, -1), (0.6, -1)],
+        "반반": [(0.7, 1), (0.7, -1)],
+        "중립만": [(0.7, 0)],
+        "예시": [(0.7, 1), (0.7, 1), (0.7, 1), (0.8, -1)],
+    })
+    결과 = await review([_상품(p) for p in ("긍정만", "부정만", "반반", "중립만", "예시")],
+                        _맥락(intent_vector=[0.1]))
+    assert 결과["긍정만"] == 100
+    assert 결과["부정만"] == 0
+    assert 결과["반반"] == 50
+    assert 결과["중립만"] == 50
+    # (2.1 - 0.8) / 2.9 = 0.448 → 72.41
+    assert 결과["예시"] == pytest.approx(72.41)
+
+
+@pytest.mark.asyncio
+async def test_질의와_같은_말을_해도_부정_후기면_점수가_낮다(후기):
+    # "정말 촉촉해요"와 "촉촉하다더니 건조해요"는 "촉촉" 질의와 똑같이 가깝다
+    후기({"촉촉해요": [(0.7, 1)], "촉촉하다더니_건조": [(0.7, -1)]})
+    결과 = await review([_상품("촉촉해요"), _상품("촉촉하다더니_건조")], _맥락(intent_vector=[0.1]))
+    assert 결과["촉촉해요"] > 결과["촉촉하다더니_건조"]
+
+
+@pytest.mark.asyncio
+async def test_관련_기준보다_먼_조각은_보지_않는다(후기):
+    from scorers import review as 모듈
+    먼 = 모듈.관련_기준 - 0.01
+    후기({"섞임": [(0.7, 1), (먼, -1)], "모두_멂": [(먼, 1), (먼, -1)]})
+    결과 = await review([_상품("섞임"), _상품("모두_멂")], _맥락(intent_vector=[0.1]))
+    assert 결과["섞임"] == 100
+    # 이 질의에 대해 말하는 후기가 없다. 나쁜 후기(0점)와 다르다
+    assert 결과["모두_멂"] is None
+
+
+@pytest.mark.asyncio
+async def test_일부만_분류됐으면_분류된_조각만_쓴다(후기):
+    후기({"p1": [(0.7, -1), (0.9, None)]})
+    결과 = await review([_상품("p1")], _맥락(intent_vector=[0.1]))
+    assert 결과["p1"] == 0
+
+
+@pytest.mark.asyncio
+async def test_분류_전이면_예전_계산과_같다(후기):
+    후기({"분류_전": [(0.8, None), (0.6, None)], "옛_DB": [0.8, 0.6]})
+    결과 = await review([_상품("분류_전"), _상품("옛_DB")], _맥락(intent_vector=[0.1]))
+    assert 결과 == {"분류_전": pytest.approx(70), "옛_DB": pytest.approx(70)}
 
 
 @pytest.mark.asyncio

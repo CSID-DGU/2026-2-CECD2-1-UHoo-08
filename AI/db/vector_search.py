@@ -18,6 +18,8 @@ class ReviewMatch(TypedDict):
     review_id: str
     review_text: str
     similarity: float
+    # 1 긍정, 0 중립, -1 부정, None 아직 분류 안 함
+    sentiment: Optional[int]
 
 
 class ContextMatch(TypedDict):
@@ -85,8 +87,11 @@ def match_reviews(
     """
     score_agent의 review_score 계산용.
 
-    특정 상품의 리뷰 중 intent_vector와 가장 가까운 N개 반환.
-    상위 N개 유사도 평균이 review_score가 된다.
+    특정 상품의 리뷰 중 intent_vector와 가장 가까운 N개를 감성과 함께 반환.
+
+    감성 칸을 추가하는 마이그레이션 전의 DB 는 sentiment 를 돌려주지 않는다.
+    그때는 모든 조각을 아직 분류 안 함(None)으로 채워, 읽는 쪽이 키를 따로
+    확인하지 않아도 되게 한다.
     """
     sb = get_supabase()
     res = sb.rpc(
@@ -97,7 +102,7 @@ def match_reviews(
             "match_count": match_count,
         },
     ).execute()
-    return res.data or []
+    return [{**행, "sentiment": 행.get("sentiment")} for 행 in res.data or []]
 
 
 def match_user_contexts(
