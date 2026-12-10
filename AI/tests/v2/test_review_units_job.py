@@ -77,7 +77,7 @@ def test_원문에_없는_글은_받지_않는다(단위):
 
 
 @pytest.mark.parametrize("단위", [
-    {"text": "촉촉해요", "sentiment": 1},                 # 10자 미만
+    {"text": "얇고 촉", "sentiment": 1},                  # 원문에 있지만 5자 미만
     {"text": "얇고 촉촉하게 발려", "sentiment": 2},        # 범위 밖
     {"text": "얇고 촉촉하게 발려", "sentiment": True},     # 값이 아니라 참거짓
     {"text": "얇고 촉촉하게 발려", "sentiment": "1"},
@@ -88,16 +88,29 @@ def test_쓸_수_없는_단위는_버린다(단위):
     assert job.단위_확인(단위, _헤라) is None
 
 
-def test_답에서_쓸_수_있는_단위만_조각_id_로_모은다():
-    묶음 = [_조각("a", _헤라), _조각("b", "흡수가 빨라서 끈적임이 없어요"), _조각("c", "발림성이 좋아서 자주 써요")]
+def test_짧은_평가_단위도_받는다():
+    원문 = "자극 없이 진정되며 거품이 부드럽고 헹굼이 깔끔함"
+    assert job.단위_확인({"text": "헹굼이 깔끔함", "sentiment": 1}, 원문) == {"text": "헹굼이 깔끔함", "sentiment": 1}
+
+
+def test_단위가_모두_쓸_수_있는_조각만_모은다():
+    원문 = "자극 없이 진정되며 거품이 부드럽고 헹굼이 깔끔함"
+    묶음 = [_조각("a", 원문), _조각("b", 원문), _조각("c", 원문), _조각("d", 원문)]
     답 = {
-        "1": [{"text": "얇고 촉촉하게 발려", "sentiment": 1},
-              {"text": "얇고 촉촉하게 발려", "sentiment": 1},     # 같은 글은 한 번만
-              {"text": "지어낸 말로 된 단위입니다", "sentiment": 1}],
-        "2": [{"text": "짧다", "sentiment": 1}],                    # 쓸 단위가 없으면 조각이 빠진다
-        # 3번은 답에서 빠졌다
+        "1": [{"text": "자극 없이 진정되며", "sentiment": 1},
+              {"text": "거품이 부드럽고", "sentiment": 1},
+              {"text": "거품이 부드럽고", "sentiment": 1},       # 같은 글은 한 번만
+              {"text": "헹굼이 깔끔함", "sentiment": 1}],
+        # 하나라도 쓸 수 없으면 남은 단위로 바꾸지 않는다. 버린 내용이 사라지기 때문이다
+        "2": [{"text": "자극 없이 진정되며", "sentiment": 1}, {"text": "깔끔", "sentiment": 1}],
+        "3": [],
+        # 4번은 답에서 빠졌다
     }
-    assert job.parse_units(답, 묶음) == {"a": [{"text": "얇고 촉촉하게 발려", "sentiment": 1}]}
+    assert job.parse_units(답, 묶음) == {"a": [
+        {"text": "자극 없이 진정되며", "sentiment": 1},
+        {"text": "거품이 부드럽고", "sentiment": 1},
+        {"text": "헹굼이 깔끔함", "sentiment": 1},
+    ]}
 
 
 @pytest.mark.parametrize("답", [None, [], "1", {"1": "얇고 촉촉하게 발려"}])
