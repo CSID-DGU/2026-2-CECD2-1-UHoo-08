@@ -4,6 +4,8 @@
 남아 있어야 한다. 원래 질의가 무엇이었는지, 무엇을 물었는지, 몇 번 물었는지를
 모르면 답만 가지고는 아무것도 할 수 없다.
 
+최근 검색(recent_queries)도 여기서 읽는다. 점수의 "최근 관심사" 항목이 쓴다.
+
 조건 수정(S7)도 같은 자리를 쓴다. 직전 job 의 후보와 조건을 꺼내 쓰면 같은
 검색을 처음부터 다시 하지 않아도 된다.
 
@@ -17,6 +19,7 @@ DB 모듈은 함수 안에서 가져온다. 최상단에서 가져오면 키 없
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -68,3 +71,57 @@ async def load_job(job_id: str, columns: str = 기본_컬럼) -> dict[str, Any] 
         logger.warning("job %s 를 찾지 못했다", job_id)
         return None
     return 행[0]
+
+
+# 최근 검색을 고르려고 읽는 행 수. 같은 문장이 연달아 있어도 limit 개를 채울 만큼
+최근_읽을_행 = 20
+
+
+async def recent_queries(
+    user_id: str,
+    *,
+    exclude_job_id: str | None = None,
+    limit: int = 3,
+    days: int = 30,
+) -> list[str]:
+    """이 사용자가 최근 days 일 안에 본인 기준으로 검색한 문장, 최근 것부터 limit 개.
+
+    완료된 조건 탐색(S2_SEARCH) 중 본인 기준(SELF)만 읽는다. 다른 사람 선물용 검색은
+    내 취향이 아니다. 지금 돌고 있는 job 은 빼고, 같은 문장은 한 번만 센다.
+    읽지 못하면 빈 목록이다. 이력은 점수의 덤이라 추천을 실패로 만들지 않는다.
+    """
+    import asyncio
+
+    from db.supabase_client import get_supabase
+
+    기한 = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+
+    def _읽기() -> list[dict]:
+        return (
+            get_supabase().table(_TABLE)
+            .select("id, raw_query")
+            .eq("user_id", user_id)
+            .eq("status", "COMPLETED")
+            .eq("scenario", "S2_SEARCH")
+            .eq("basis", "SELF")
+            .gte("created_at", 기한)
+            .order("created_at", desc=True)
+            .limit(최근_읽을_행)
+            .execute()
+        ).data or []
+
+    try:
+        행들 = await asyncio.to_thread(_읽기)
+    except Exception:
+        logger.warning("최근 검색을 읽지 못했다. 이력 없이 간다 user=%s", user_id, exc_info=True)
+        return []
+
+    문장들: list[str] = []
+    for 행 in 행들:
+        문장 = (행.get("raw_query") or "").strip()
+        if not 문장 or 행.get("id") == exclude_job_id or 문장 in 문장들:
+            continue
+        문장들.append(문장)
+        if len(문장들) >= limit:
+            break
+    return 문장들
