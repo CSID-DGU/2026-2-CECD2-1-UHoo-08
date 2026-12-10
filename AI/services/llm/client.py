@@ -57,6 +57,7 @@ class LLMRole(str, Enum):
     VLM = "vlm"              # 사진 인식
     AD = "ad"                # 인스타 캡션 광고 판별 (1차 규칙이 못 정한 것)
     FEEDBACK = "feedback"    # 피드백에 직접 쓴 글 → 이유
+    BATCH = "batch"          # 오프라인 일괄 작업 (리뷰 감성 분류 같은 것)
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,7 @@ _기본_모델 = {
     LLMRole.VLM: lambda: settings.QWEN_VL_MODEL,
     LLMRole.AD: lambda: settings.QWEN_TEXT_MODEL,
     LLMRole.FEEDBACK: lambda: settings.QWEN_TEXT_MODEL,
+    LLMRole.BATCH: lambda: settings.QWEN_TEXT_MODEL,
 }
 
 _기본_주소 = {
