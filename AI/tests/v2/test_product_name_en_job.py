@@ -61,6 +61,9 @@ def 가짜DB(monkeypatch):
     ("JUICY LASTING TINT", "JUICY LASTING TINT"),
     ("DIVE-IN LOW MOLECULAR HYALURONIC ACID CREAM", "DIVE-IN LOW MOLECULAR HYALURONIC ACID CREAM"),
     ("BEAUTY & THE BEAST'S LIP BALM 2.0+", "BEAUTY & THE BEAST'S LIP BALM 2.0+"),
+    ("HEARTLEAF 77% SOOTHING TONER", "HEARTLEAF 77% SOOTHING TONER"),
+    ("PIXELBIOME™ GLOW BARRIER SERUM", "PIXELBIOME GLOW BARRIER SERUM"),  # 상표 기호는 뗀다
+    ("™", None),
     ("네오 쿠션 매트", None),                          # 한글
     ("NEO 쿠션", None),                               # 한글이 섞임
     ("NEO CUSHION (MATTE)", None),                    # 괄호
