@@ -84,24 +84,15 @@ def fetch_unclassified_of_product(product_id: str) -> list[dict[str, Any]]:
 
 
 def replace_chunks(old_ids: list[str], new_rows: list[dict[str, Any]]) -> int:
-    """옛 조각을 새 행으로 바꾸고, 넣은 행 수를 돌려준다.
+    """옛 조각을 새 행으로 바꾸고, 넣은 행 수를 돌려준다(db/migrations/044_replace_review_chunks.sql).
 
-    supabase-py 로는 넣기와 지우기를 한 트랜잭션으로 묶을 수 없다. 그래서 새 행을 먼저
-    넣고 옛 조각을 지운다. 넣기가 실패하면 아무것도 바뀌지 않는다. 지우기가 실패하면
-    방금 넣은 행을 지워 처음 상태로 돌리고 오류를 다시 낸다. 옛 조각을 먼저 지우면
-    넣기가 실패했을 때 그 상품의 후기가 사라진다.
+    넣기와 지우기를 DB 함수 하나로 불러 한 트랜잭션으로 한다. 따로 보내면 그 사이에 연결이
+    끊겼을 때 옛 조각과 새 행이 함께 남아, 다음 실행에서 옛 조각을 다시 나눠 중복된다.
+    실패하면 오류가 나고 DB 는 처음 상태 그대로다.
     """
     if not old_ids or not new_rows:
         return 0
     from db.supabase_client import get_supabase
 
-    sb = get_supabase()
-    넣은 = sb.table(_TABLE).insert(new_rows).execute().data or []
-    try:
-        sb.table(_TABLE).delete().in_("id", old_ids).execute()
-    except Exception:
-        넣은_id = [행["id"] for 행 in 넣은 if 행.get("id")]
-        if 넣은_id:
-            sb.table(_TABLE).delete().in_("id", 넣은_id).execute()
-        raise
-    return len(넣은)
+    res = get_supabase().rpc("replace_review_chunks", {"old_ids": old_ids, "new_rows": new_rows}).execute()
+    return int(res.data or 0)

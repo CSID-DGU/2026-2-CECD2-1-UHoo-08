@@ -9,6 +9,7 @@ scripts.classify_review_sentiment 로 감성만 채운다.
 다시 돌리면 그 조각만 의미 단위로 바뀐다.
 
 기본은 계획만 보여 준다(모델은 부르고, 임베딩과 DB 쓰기는 하지 않는다). --apply 일 때만 쓴다.
+--apply 전에 db/migrations/044_replace_review_chunks.sql 을 적용해야 한다.
 
 사용법 (AI 디렉터리에서):
     python -m scripts.split_review_units --limit 20          # 상품 20개의 계획만

@@ -224,28 +224,18 @@ def 가짜_DB(monkeypatch):
     return sb
 
 
-def test_새_행을_넣은_뒤_옛_조각을_지운다(가짜_DB):
-    표 = 가짜_DB.table.return_value
-    표.insert.return_value.execute.return_value.data = [{"id": "n1"}, {"id": "n2"}]
-    assert review_sentiment_store.replace_chunks(["a"], [{"review_text": "x"}, {"review_text": "y"}]) == 2
-    표.delete.return_value.in_.assert_called_once_with("id", ["a"])
+def test_옛_조각과_새_행을_DB_함수_하나로_바꾼다(가짜_DB):
+    가짜_DB.rpc.return_value.execute.return_value.data = 2
+    새_행 = [{"review_text": "x", "embedding": [0.1]}, {"review_text": "y", "embedding": [0.2]}]
+    assert review_sentiment_store.replace_chunks(["a"], 새_행) == 2
+    가짜_DB.rpc.assert_called_once_with("replace_review_chunks", {"old_ids": ["a"], "new_rows": 새_행})
+    가짜_DB.table.assert_not_called()
 
 
-def test_옛_조각을_못_지우면_넣은_행을_되돌린다(가짜_DB):
-    표 = 가짜_DB.table.return_value
-    표.insert.return_value.execute.return_value.data = [{"id": "n1"}]
-    표.delete.return_value.in_.return_value.execute.side_effect = [RuntimeError("끊김"), None]
-    with pytest.raises(RuntimeError):
-        review_sentiment_store.replace_chunks(["a"], [{"review_text": "x"}])
-    assert [c.args for c in 표.delete.return_value.in_.call_args_list] == [("id", ["a"]), ("id", ["n1"])]
-
-
-def test_넣기가_실패하면_옛_조각을_지우지_않는다(가짜_DB):
-    표 = 가짜_DB.table.return_value
-    표.insert.return_value.execute.side_effect = RuntimeError("끊김")
-    with pytest.raises(RuntimeError):
-        review_sentiment_store.replace_chunks(["a"], [{"review_text": "x"}])
-    표.delete.assert_not_called()
+def test_바꿀_것이_없으면_DB_를_부르지_않는다(가짜_DB):
+    assert review_sentiment_store.replace_chunks([], [{"review_text": "x"}]) == 0
+    assert review_sentiment_store.replace_chunks(["a"], []) == 0
+    가짜_DB.rpc.assert_not_called()
 
 
 def test_상품의_조각이_한_번에_읽는_수보다_많아도_끝까지_읽는다(가짜_DB, monkeypatch):
