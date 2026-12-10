@@ -58,6 +58,15 @@ async def test_유사도_순_상위_후보만_채점한다(대역):
     assert len(결과["scored"]) == score_node.채점_상한
 
 
+def test_조건_수정에서_합친_이전_후보는_유사도가_낮아도_먼저_채점한다():
+    이전 = [{"product_id": f"이전{i}", "source": "rerank", "similarity": 0.7} for i in range(4)]
+    새로 = [{"product_id": f"새{i}", "source": "retrieve", "similarity": 0.9}
+           for i in range(score_node.채점_상한)]
+    고른 = score_node.채점_대상([*새로, *이전])
+    assert len(고른) == score_node.채점_상한
+    assert [후보["product_id"] for 후보 in 고른[:4]] == [f"이전{i}" for i in range(4)]
+
+
 @pytest.mark.asyncio
 async def test_상품_정보가_없는_후보는_빼고_채운_정보를_남긴다(대역):
     기록 = 대역({"p2": {"name": "토너", "category": "skincare"}})

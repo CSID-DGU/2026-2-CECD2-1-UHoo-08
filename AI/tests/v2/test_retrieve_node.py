@@ -259,6 +259,21 @@ async def test_재정렬에서_후보가_모자라면_새로_찾아_합치고_�
 
 
 @pytest.mark.asyncio
+async def test_새_후보가_많고_유사도가_높아도_이전_후보는_자리를_지킨다(대역, monkeypatch):
+    monkeypatch.setattr(노드, "채울_수", 0)
+    이전 = [f"이전{i}" for i in range(8)]
+    _성분_두기(monkeypatch, {f"이전{i}": ["향료"] for i in range(4)})
+    새로 = [f"새{i}" for i in range(노드.기본_남길_수)]
+    대역({_재검색_문장: _찾은(*((pid, 0.95) for pid in 새로))}, _메타(*이전, *새로))
+    나옴 = await 노드.retrieve(_제외_재정렬(이전))
+
+    아이디 = [후보["product_id"] for 후보 in 나옴["candidates"]]
+    assert len(아이디) == 노드.기본_남길_수
+    assert 아이디[:4] == ["이전4", "이전5", "이전6", "이전7"]
+    assert 아이디[4:] == 새로[: 노드.기본_남길_수 - 4]
+
+
+@pytest.mark.asyncio
 async def test_재정렬에서_후보가_충분하면_새로_찾지_않는다(대역, monkeypatch):
     monkeypatch.setattr(노드, "채울_수", 0)
     이전 = [f"이전{i}" for i in range(14)]

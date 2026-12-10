@@ -63,11 +63,18 @@ def score_context(state: GraphState) -> ScoreContext:
 def 채점_대상(후보들: list[dict]) -> list[dict]:
     """유사도 순 상위 채점_상한 개.
 
+    조건 수정 재정렬에서 새로 찾아 합친 경우, 이전 후보(source 가 rerank)를 유사도와 상관없이
+    먼저 넣는다. 새 후보의 유사도가 더 높아도 이전 후보가 채점에서 빠지지 않게 하려는 것이다.
+
     예산 세트처럼 칸마다 따로 찾은 후보(slot_key)는 칸마다 고르게 나눠 고른다. 검색 문장이
     칸마다 달라 유사도를 칸끼리 견줄 수 없다. 전체 상위로 자르면 유사도가 낮게 나온 칸이
     통째로 빠져 그 칸을 채울 수 없다.
     """
-    정렬 = sorted(후보들, key=lambda 후보: 후보.get("similarity") or 0.0, reverse=True)
+    정렬 = sorted(
+        후보들,
+        key=lambda 후보: (후보.get("source") == "rerank", 후보.get("similarity") or 0.0),
+        reverse=True,
+    )
     칸들 = {후보.get("slot_key") for 후보 in 정렬 if 후보.get("slot_key")}
     if not 칸들:
         return 정렬[:채점_상한]
