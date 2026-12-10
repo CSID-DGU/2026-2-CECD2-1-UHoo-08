@@ -1,0 +1,51 @@
+"""
+감성이 비어 있는 리뷰 조각을 모델(LLMRole.BATCH)로 분류해 review_embeddings.sentiment 에 저장한다.
+
+후기 점수는 이 값을 부호로 쓴다. 분류하지 않은 조각만 남은 상품은 예전 계산(유사도 평균)으로 돈다.
+새로 적재한 조각은 비어 있는 채로 들어오므로, 적재 뒤에 이 스크립트를 다시 돌리면 그 조각만 채운다.
+먼저 db/migrations/043_review_sentiment.sql 을 적용해야 한다.
+
+사용법 (AI 디렉터리에서):
+    python -m scripts.classify_review_sentiment --dry-run --limit 20   # 저장하지 않고 20개를 화면에
+    python -m scripts.classify_review_sentiment --product <상품 id>    # 한 상품만
+    python -m scripts.classify_review_sentiment                        # 전체
+"""
+import argparse
+import asyncio
+import json
+import logging
+
+from services.review_sentiment_job import run
+
+# 미리 보기에서 --limit 을 주지 않았을 때 묻는 조각 수
+미리보기_기본_수 = 20
+_표시 = {1: "긍정", 0: "중립", -1: "부정"}
+
+
+def _비율(stats: dict, 키: str) -> str:
+    전체 = stats.get("classified", 0)
+    return f"{stats.get(키, 0) / 전체 * 100:.1f}%" if 전체 else "-"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="리뷰 조각 감성 일괄 분류")
+    parser.add_argument("--dry-run", action="store_true", help="DB 에 쓰지 않고 분류 결과를 화면에 보여 준다")
+    parser.add_argument("--limit", type=int, default=None, help="분류할 조각 수 상한")
+    parser.add_argument("--product", default=None, help="이 상품의 조각만 분류한다")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO)
+
+    limit = args.limit if args.limit is not None or not args.dry_run else 미리보기_기본_수
+    나온 = asyncio.run(run(write=not args.dry_run, limit=limit, product_id=args.product))
+
+    if args.dry_run:
+        for 글, 값 in 나온.samples[:미리보기_기본_수]:
+            print(f"[{_표시[값]}] {글[:120]}")
+    stats = dict(나온.stats)
+    print(json.dumps(stats, ensure_ascii=False, indent=2))
+    print(f"긍정 {_비율(stats, 'positive')}, 중립 {_비율(stats, 'neutral')}, 부정 {_비율(stats, 'negative')}, "
+          f"비어 있는 채로 남음 {stats.get('left_null', 0)}개")
+
+
+if __name__ == "__main__":
+    main()
