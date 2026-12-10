@@ -7,9 +7,9 @@
 순서는 이렇다.
     질의 원문 + 특징 조건을 상품 문장 말투로 푼 것 + 문장으로 남은 조건 + 더할 조건
 
-본인 기준이면 사용자의 과거 조회 맥락 중 이번 질의와 가까운 것을 찾아 문장 끝에
-붙이고 한 번 더 임베딩한다. 다른 사람 기준, 전체 인기 기준에서는 요청한 사람의
-맥락이 오히려 결과를 흐린다.
+검색 문장에는 이번 질의만 담는다. 과거 맥락을 붙이면 과거가 후보 자체를 끌고 간다.
+매트만 찾던 사람이 촉촉한 제품을 물으면 매트한 제품이 잡힌다. 사용자의 최근 검색은
+후보를 찾은 뒤 점수 단계에서 작은 비중으로만 반영한다(history_vector).
 
 임베딩, DB 모듈은 함수 안에서 가져온다. 최상단에서 가져오면 키와 모델 없이는 이
 모듈을 불러오지도 못한다.
@@ -20,12 +20,9 @@ import asyncio
 import logging
 from typing import Iterable
 
-from contracts.query_spec import QuerySpec, Target
+from contracts.query_spec import QuerySpec
 
 logger = logging.getLogger(__name__)
-
-# 검색 문장에 붙일 과거 조회 맥락 수
-맥락_수 = 3
 
 
 def _특징_문장(spec: QuerySpec) -> str:
@@ -54,13 +51,6 @@ async def embed(text: str) -> list[float]:
     return await asyncio.to_thread(EmbeddingService.get().embed, text)
 
 
-async def _맥락(user_id: str, 벡터: list[float], category: str | None) -> list[str]:
-    from db.vector_search import match_user_contexts
-
-    찾은 = await asyncio.to_thread(match_user_contexts, user_id, 벡터, category, 맥락_수)
-    return [m["context_text"] for m in 찾은 if m.get("context_text")]
-
-
 async def query_vector(
     spec: QuerySpec,
     raw_query: str | None,
@@ -68,17 +58,11 @@ async def query_vector(
     user_id: str | None,
     extra_conditions: Iterable[str] = (),
 ) -> tuple[str, list[float] | None]:
-    """(검색 문장, 임베딩). 검색할 말이 하나도 없으면 임베딩은 None 이다."""
+    """(검색 문장, 임베딩). 검색할 말이 하나도 없으면 임베딩은 None 이다.
+
+    user_id 는 받기만 한다. 최근 검색은 history_vector 가 따로 만들어 점수에서 쓴다.
+    """
     문장 = build(spec, raw_query, extra_conditions)
     if not 문장:
         return "", None
-
-    벡터 = await embed(문장)
-    if spec.target is not Target.SELF or not user_id:
-        return 문장, 벡터
-
-    맥락 = await _맥락(user_id, 벡터, spec.category)
-    if not 맥락:
-        return 문장, 벡터
-    합친 = " ".join([문장, *맥락])
-    return 합친, await embed(합친)
+    return 문장, await embed(문장)

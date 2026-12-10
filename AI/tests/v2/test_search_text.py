@@ -1,7 +1,7 @@
 """검색 문장이 지켜야 할 성질.
 
-질의와 상품 문장의 말투가 다르면 가까운 상품이 잡히지 않는다. 다른 사람 기준에서
-요청한 사람의 과거 맥락을 붙이면 받을 사람에게 맞지 않는 상품이 잡힌다.
+질의와 상품 문장의 말투가 다르면 가까운 상품이 잡히지 않는다. 과거 맥락을 붙이면
+과거가 후보를 끌고 가므로, 검색 문장에는 이번 질의만 담는다.
 """
 import sys
 import types
@@ -45,56 +45,37 @@ def test_빈_조각과_겹치는_조각은_뺀다():
 
 @pytest.fixture
 def 임베딩(monkeypatch):
-    """임베딩과 과거 맥락 검색을 가짜로 둔다."""
-    def 세우기(맥락: list[str]):
-        기록: dict = {"임베딩": [], "맥락": []}
+    """임베딩과 과거 맥락 검색을 가짜로 둔다. 과거 맥락 검색은 불리면 안 된다."""
+    기록: dict = {"임베딩": [], "맥락": []}
 
-        async def embed(text):
-            기록["임베딩"].append(text)
-            return [float(len(기록["임베딩"]))]
+    async def embed(text):
+        기록["임베딩"].append(text)
+        return [float(len(기록["임베딩"]))]
 
-        def match_user_contexts(user_id, vec, category, count):
-            기록["맥락"].append((user_id, vec, category, count))
-            return [{"context_text": t, "similarity": 0.9} for t in 맥락]
+    def match_user_contexts(*인자):
+        기록["맥락"].append(인자)
+        return [{"context_text": "지난번 매트 쿠션 조회", "similarity": 0.9}]
 
-        monkeypatch.setattr(search_text, "embed", embed)
-        모듈 = types.SimpleNamespace(match_user_contexts=match_user_contexts)
-        import db
-        monkeypatch.setitem(sys.modules, "db.vector_search", 모듈)
-        monkeypatch.setattr(db, "vector_search", 모듈, raising=False)
-        return 기록
-
-    return 세우기
+    monkeypatch.setattr(search_text, "embed", embed)
+    모듈 = types.SimpleNamespace(match_user_contexts=match_user_contexts)
+    import db
+    monkeypatch.setitem(sys.modules, "db.vector_search", 모듈)
+    monkeypatch.setattr(db, "vector_search", 모듈, raising=False)
+    return 기록
 
 
 @pytest.mark.asyncio
-async def test_본인_기준이면_과거_맥락을_붙여_다시_임베딩한다(임베딩):
-    기록 = 임베딩(["지난번 촉촉한 쿠션 조회", "건성 피부 크림 조회"])
-    문장, 벡터 = await search_text.query_vector(_스펙(category="base"), "쿠션", user_id="u1")
-    assert 문장 == "쿠션 지난번 촉촉한 쿠션 조회 건성 피부 크림 조회"
-    assert 벡터 == [2.0]
-    assert 기록["맥락"] == [("u1", [1.0], "base", 3)]
-
-
-@pytest.mark.asyncio
-async def test_찾은_맥락이_없으면_첫_벡터를_쓴다(임베딩):
-    기록 = 임베딩([])
-    문장, 벡터 = await search_text.query_vector(_스펙(), "쿠션", user_id="u1")
-    assert (문장, 벡터) == ("쿠션", [1.0])
-    assert len(기록["임베딩"]) == 1
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("기준", [Target.OTHER, Target.POPULAR])
-async def test_본인_기준이_아니면_과거_맥락을_찾지_않는다(임베딩, 기준):
-    기록 = 임베딩(["지난번 조회"])
-    문장, _ = await search_text.query_vector(_스펙(target=기준), "쿠션", user_id="u1")
-    assert 문장 == "쿠션"
-    assert 기록["맥락"] == []
+@pytest.mark.parametrize("기준", [Target.SELF, Target.OTHER, Target.POPULAR])
+async def test_검색_문장에는_이번_질의만_담고_과거_맥락을_찾지_않는다(임베딩, 기준):
+    문장, 벡터 = await search_text.query_vector(
+        _스펙(category="base", target=기준), "촉촉한 쿠션", user_id="u1",
+    )
+    assert "매트" not in 문장
+    assert 임베딩["임베딩"] == [문장] and 벡터 == [1.0]
+    assert 임베딩["맥락"] == []
 
 
 @pytest.mark.asyncio
 async def test_검색할_말이_없으면_임베딩하지_않는다(임베딩):
-    기록 = 임베딩(["지난번 조회"])
     assert await search_text.query_vector(_스펙(), "  ", user_id="u1") == ("", None)
-    assert 기록["임베딩"] == []
+    assert 임베딩["임베딩"] == []
