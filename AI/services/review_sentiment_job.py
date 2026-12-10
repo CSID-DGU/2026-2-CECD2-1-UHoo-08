@@ -132,7 +132,10 @@ async def run(
         if not write or not 값들:
             return
         try:
-            나온.stats["saved"] += await asyncio.to_thread(review_sentiment_store.save, 값들)
+            # 기다린 뒤에 더한다. += 오른쪽에 await 를 두면 기다리기 전의 값에 더해,
+            # 동시에 끝난 다른 묶음의 수를 덮어쓴다
+            저장된 = await asyncio.to_thread(review_sentiment_store.save, 값들)
+            나온.stats["saved"] += 저장된
         except Exception:
             # 저장하지 못한 조각은 비어 있는 채로 남아 다음 실행에서 다시 대상이 된다
             logger.exception("감성 저장 실패 (조각 %d개)", len(값들))
