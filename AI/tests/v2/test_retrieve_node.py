@@ -253,7 +253,7 @@ async def test_재정렬에서_후보가_모자라면_새로_찾아_합치고_�
     assert 아이디 == ["이전4", "이전5", "이전6", "이전7", "새1", "새2", "새3"]
     assert len(set(아이디)) == len(아이디)  # 이전 후보를 다시 찾아도 한 번만 넣는다
     출처 = {후보["product_id"]: (후보["source"], 후보["similarity"]) for 후보 in 나옴["candidates"]}
-    assert 출처["이전4"] == ("rerank", pytest.approx(0.86 + 노드.이전_후보_가산))
+    assert 출처["이전4"] == ("rerank", 0.86)  # 가산은 정렬에만 쓰고 유사도는 그대로 둔다
     assert 출처["새1"] == ("retrieve", 0.86)
     assert 나옴["refine_fallback"] is True
 
