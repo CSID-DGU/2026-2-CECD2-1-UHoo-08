@@ -154,6 +154,29 @@ def test_정답_id를_찾을_때_띄어쓰기와_대소문자를_보지_않는�
     assert 러너.find_products("romand", 상품들) == [틴트]
 
 
+def test_같은_답으로_두_매칭_방식을_나란히_잰다():
+    """포장에 영문만 있는 사진. 한글 비교로는 못 찾고 영문 비교로 찾는다."""
+    영문_상품들 = [{**쿠션, "name_en": "NEO CUSHION MATTE"}, {**글로우, "name_en": "NEO CUSHION GLOW"}, 틴트]
+    rec = _레코드("recognize-g-0001", "p-cushion")
+    답들 = {rec["id"]: {"brand": "LANEIGE", "product_name": "NEO CUSHION MATTE"}}
+
+    한글만 = 러너.evaluate([rec], 답들, 영문_상품들, "ko")
+    둘_다 = 러너.evaluate([rec], 답들, 영문_상품들, "both")
+
+    assert 한글만["split"]["dev"]["none"] == 1
+    assert 둘_다["split"]["dev"]["top1"] == 1
+
+
+def test_실패_사례에_영문_제품명과_견준_쪽을_남긴다():
+    영문_상품들 = [{**쿠션, "name_en": "NEO CUSHION MATTE"}, {**글로우, "name_en": "NEO CUSHION GLOW"}]
+    rec = _레코드("recognize-g-0001", "p-cushion")
+    답들 = {rec["id"]: {"brand": "LANEIGE", "product_name": "NEO CUSHION GLOW"}}
+    결과 = 러너.evaluate([rec], 답들, 영문_상품들, "both")
+    본문 = 러너.to_markdown(결과, "both", [], "abc1234")
+    assert "1위 LANEIGE 라네즈 네오 쿠션 글로우, NEO CUSHION GLOW (1.00, en)" in 본문
+    assert "정답 영문 제품명 'NEO CUSHION MATTE'" in 본문
+
+
 def test_모르는_매칭_방식은_멈춘다():
     with pytest.raises(ValueError):
         러너.candidates({"product_name": "x"}, 상품들, "en")

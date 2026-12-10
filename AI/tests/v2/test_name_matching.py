@@ -208,3 +208,82 @@ def test_일치도가_같으면_덧붙은_말이_적은_이름이_먼저고_그�
 
 def test_상품이_없으면_후보도_없다():
     assert match({"brand": "LANEIGE", "product_name_ko": "네오 쿠션"}, []) == []
+
+
+# ── 영문 제품명 ───────────────────────────────────────────────
+
+_영문 = {
+    "neo-mui": "NEO CUSHION MUI", "neo-glow": "NEO CUSHION GLOW", "mist": "CREAM SKIN MIST",
+    "bare": "BARE WATER CUSHION", "juicy": "JUICY LASTING TINT", "liar": "JUICY LIAR WATER TINT",
+    "reedle": "REEDLE SHOT 100 ESSENCE", "glasting": "GLASTING WATER TINT",
+}
+_영문_상품 = [{**상품, "name_en": _영문.get(상품["id"])} for 상품 in _상품] + [
+    {"id": "glasting", "brand": "ROM&ND", "name": "글래스팅 워터 틴트", "name_en": "GLASTING WATER TINT"},
+]
+
+
+def _영문_고르기(**읽은):
+    return match(읽은, _영문_상품)
+
+
+def test_음역이_틀려도_영문_제품명으로_1위를_맞힌다():
+    """한글 표기를 쥬시 래스팅이 아닌 말로 읽어도 영문끼리 견줘 맞힌다."""
+    후보들 = _영문_고르기(brand="rom&nd", product_name="JUICY LASTING TINT", product_name_ko="주이시 라스팅 팅트")
+    assert _id들(후보들)[0] == "juicy"
+    assert 후보들[0].matched_by == name_matching.EN and 후보들[0].confidence == 1.0
+    # 같은 브랜드의 다른 틴트는 그보다 아래다
+    assert all(후보.confidence < 후보들[0].confidence for 후보 in 후보들[1:])
+
+
+def test_한글_표기가_없어도_영문으로_찾는다():
+    """한글 비교만으로는 못 찾던 경우(test_한글_표기가_없는_영문_이름은_한글_이름과_맞지_않는다)."""
+    assert _id들(_영문_고르기(brand="rom&nd", product_name="BARE WATER CUSHION")) == ["bare"]
+
+
+def test_영문_비교를_끄면_예전과_같다():
+    assert match({"brand": "rom&nd", "product_name": "BARE WATER CUSHION"}, _영문_상품, use_en=False) == []
+
+
+@pytest.mark.parametrize("읽은_이름", [
+    "CUSHION NEO MUI",              # 단어 순서가 다름
+    "LANEIGE NEO CUSHION MUI",      # 앞에 브랜드가 붙음
+    "Neo Cushion Mui (15g)",        # 대소문자, 괄호
+    "NEO-CUSHION MUI",              # 기호
+])
+def test_영문_이름을_다듬어_견준다(읽은_이름):
+    후보 = _영문_고르기(brand="LANEIGE", product_name=읽은_이름)[0]
+    assert (후보.product["id"], 후보.matched_by) == ("neo-mui", name_matching.EN)
+
+
+def test_단어를_붙여_쓰거나_철자가_조금_달라도_찾는다():
+    후보 = _영문_고르기(brand="VT", product_name="RIDLESHOT 100 ESSENCE")[0]
+    assert 후보.product["id"] == "reedle"
+
+
+def test_영문_제품명이_없는_상품은_한글로만_견준다():
+    상품 = [{"id": "juicy", "brand": "ROM&ND", "name": "쥬시 래스팅 틴트", "name_en": None}]
+    후보 = match({"brand": "rom&nd", "product_name": "JUICY LASTING TINT", "product_name_ko": "쥬시 래스팅 틴트"}, 상품)[0]
+    assert 후보.matched_by == name_matching.KO and 후보.confidence == 1.0
+
+
+@pytest.mark.parametrize("상품_영문", ["UNCHEON BALLOON TINT", "BALLOON", None])
+def test_영문_제품명이_틀려도_한글_비교보다_나빠지지_않는다(상품_영문):
+    상품 = [{"id": "unseen", "brand": "ODDTYPE", "name": "오드타입 언씬 벌룬 틴트", "name_en": 상품_영문}]
+    읽은 = {"brand": "ODDTYPE", "brand_ko": "오드타입", "product_name": "UNSEEN BALLOON TINT",
+           "product_name_ko": "언씬 벌룬 틴트"}
+    한글만 = match(읽은, 상품, use_en=False)[0]
+    둘_다 = match(읽은, 상품)[0]
+    assert 둘_다.confidence >= 한글만.confidence == 1.0
+    assert 둘_다.matched_by == name_matching.KO  # 같으면 한글 쪽을 쓴다
+
+
+def test_마스터에_없는_제품은_같은_브랜드라도_억지로_내지_않는다():
+    """같은 브랜드의 이름이 다른 틴트, 쿠션이 있어도 후보로 내지 않는다."""
+    assert _영문_고르기(brand="rom&nd", product_name="DEWYFUL WATER CUSHION") == []
+    assert _영문_고르기(brand="LANEIGE", product_name="WATER SLEEPING MASK") == []
+
+
+def test_한글로_읽은_이름은_영문_비교에_쓰지_않는다():
+    assert name_matching._영문인가("NEO CUSHION 뮤이")
+    assert not name_matching._영문인가("네오 쿠션 MUI")
+    assert not name_matching._영문인가("15")

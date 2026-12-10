@@ -169,6 +169,11 @@ async def recognize_name(photo: bytes, *, llm: Any = None) -> tuple[list[name_ma
 
     원본: dict[str, Any] = {"readText": _읽은_글자(답)}
     원본.update({이름: _원본_값(답.get(키)) for 키, 이름 in _이름_원본_키.items()})
+    # 후보마다 이름을 영문, 한글 중 어느 쪽으로 견줘 맞혔는지. 등록된 제품과 견줘 어느 비교가
+    # 실제로 맞혔는지 잰다
+    원본["candidates"] = [
+        {"productId": 후보.product["id"], "matchedBy": 후보.matched_by} for 후보 in 후보들
+    ]
     return 후보들, 원본
 
 

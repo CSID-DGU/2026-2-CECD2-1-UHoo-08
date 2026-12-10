@@ -11,7 +11,8 @@
 같은 답으로 매칭 방식(--matcher)만 바꿔 나란히 잴 수 있다. 상품 목록은 매번 DB 에서
 읽기만 한다.
 
-    ko      포장에서 읽은 이름(한글 표기 포함)을 상품 이름과 자모로 견준다. 지금 방식
+    ko      포장에서 읽은 이름(한글 표기 포함)을 상품 이름과 자모로만 견준다. 예전 방식
+    both    영문으로 읽은 이름을 상품의 영문 제품명과도 견주고 더 잘 맞는 쪽을 쓴다. 서비스 방식
 
 레코드마다 이렇게 판정한다.
     마스터에 있는 제품     정답 상품이 후보 1위인지(Top-1), 후보 3개 안에 있는지(Top-3)
@@ -42,7 +43,7 @@ UNKNOWN = "UNKNOWN"
 NOT_IN_MASTER = "not_in_master"
 # 골든셋에 쓰는 태그
 TAGS = {"en_only", "ko_only", "mixed", NOT_IN_MASTER, "hard_photo"}
-MATCHERS = ("ko",)
+MATCHERS = ("ko", "both")
 
 # 리포트의 실패 사례에 싣는 후보 수
 _보일_후보_수 = 3
@@ -118,7 +119,7 @@ def candidates(답: Mapping[str, Any], 상품들: Sequence[Mapping[str, Any]], m
         return []
     if matcher not in MATCHERS:
         raise ValueError(f"모르는 매칭 방식: {matcher}")
-    return name_matching.match(답, 상품들)
+    return name_matching.match(답, 상품들, use_en=matcher == "both")
 
 
 def judge(rec: dict, 후보들: Sequence[Any]) -> dict:
@@ -180,12 +181,14 @@ def evaluate(
                 "tags": rec.get("tags") or [],
                 "expected": 정답,
                 "expected_name": f"{상품.get('brand')} {상품.get('name')}" if 상품 else None,
+                "expected_name_en": 상품.get("name_en") if 상품 else None,
                 "top3": 판정.get("top3", False),
                 "error": 답.get("error"),
                 "read": {키: 답.get(키) for 키 in _읽은_키 if 답.get(키)},
                 "candidates": [
                     {"id": str(후보.product.get("id")), "brand": 후보.product.get("brand"),
-                     "name": 후보.product.get("name"), "confidence": 후보.confidence}
+                     "name": 후보.product.get("name"), "name_en": 후보.product.get("name_en"),
+                     "confidence": 후보.confidence, "matched_by": 후보.matched_by}
                     for 후보 in 후보들[:_보일_후보_수]
                 ],
             })
@@ -237,11 +240,15 @@ def to_markdown(결과: dict, matcher: str, 파일들: list[str], 답_커밋: st
                 줄.append(f"  - 모델 호출 실패: {사례['error']}")
                 continue
             읽은 = ", ".join(f"{키}={값!r}" for 키, 값 in 사례["read"].items()) or "없음"
+            if 정답_영문 := 사례.get("expected_name_en"):
+                읽은 += f" / 정답 영문 제품명 {정답_영문!r}"
             줄.append(f"  - 읽은 값: {읽은}")
             if not 사례["candidates"]:
                 줄.append("  - 후보 없음")
             for 순위, 후보 in enumerate(사례["candidates"], 1):
-                줄.append(f"  - {순위}위 {후보['brand']} {후보['name']} ({후보['confidence']:.2f})")
+                영문 = f", {후보['name_en']}" if 후보.get("name_en") else ""
+                줄.append(f"  - {순위}위 {후보['brand']} {후보['name']}{영문} "
+                          f"({후보['confidence']:.2f}, {후보.get('matched_by', 'ko')})")
         줄.append("")
     if not 결과["failures"]:
         줄 += ["없다.", ""]
