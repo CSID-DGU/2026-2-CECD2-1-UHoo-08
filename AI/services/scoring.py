@@ -9,7 +9,8 @@
     3. 가중치가 있는 항목만 동시에 계산한다. 항목 안의 예외는 삼키지 않는다.
        가중치가 0인 항목은 총점에 들어가지 않으므로, 그 항목이 실패해서 채점
        전체가 실패하면 안 된다
-    4. full 모드면 LLM 배수 보정을 한 번 더 한다. 배수는 0인 가중치를 켜지 않는다
+    4. full 모드면 LLM 배수 보정을 한 번 더 한다. 배수는 0인 가중치를 켜지 않는다.
+       최근 관심사(history)는 보정하지 않는다. 약하게 넣기로 한 값이 커지지 않게 한다
     5. 점수를 낼 수 없는 상품을 빼고 총점을 합친다
     6. 총점, 같으면 검색 유사도 순으로 정렬한다
 
@@ -133,11 +134,18 @@ async def _llm_배수(가중치: dict[str, float], ctx: ScoreContext) -> dict[st
     return validate_multipliers(원본, 켜진)
 
 
+# LLM 배수 보정에서 빼는 항목. LLM 에게 묻는 목록에도 넣지 않는다
+_보정_제외 = frozenset({"history"})
+
+
 async def _보정(ctx: ScoreContext, 가중치: dict[str, float], lite: bool) -> dict[str, float]:
     if lite:
         return 가중치
-    배수 = await _llm_배수(가중치, ctx)
-    return {키: 값 * 배수.get(키, 1.0) for 키, 값 in 가중치.items()}
+    배수 = await _llm_배수({키: 값 for 키, 값 in 가중치.items() if 키 not in _보정_제외}, ctx)
+    return {
+        키: 값 if 키 in _보정_제외 else 값 * 배수.get(키, 1.0)
+        for 키, 값 in 가중치.items()
+    }
 
 
 async def score_products(

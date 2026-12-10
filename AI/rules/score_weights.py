@@ -6,6 +6,11 @@
 
 요청 플래그가 켜는 항목은 선호 가중치보다 작아지지 않게 한다. 피드백으로 올라간
 값이 요청 때문에 도로 내려가면 피드백이 반영되지 않은 것처럼 보인다.
+
+최근 관심사(history)는 본인 기준일 때만 이력_가중치로 켠다. 선호 가중치를 읽지 않는다.
+피드백으로 학습하는 항목이 아니고, 약하게 넣기로 한 값이 커지면 과거 검색이 순위를
+끌고 간다. 합을 1로 맞춘 뒤 전체의 5% 안팎이라, 순위를 뒤집기보다 비슷한 후보 사이의
+순서를 정하는 정도다.
 """
 from __future__ import annotations
 
@@ -32,6 +37,8 @@ DEFAULT_WEIGHTS: dict[str, float] = {
 환경_최소_가중치 = 0.25
 가성비_최소_가중치 = 0.3
 인기_가중치 = 0.35
+# 최근 관심사 가중치. 본인 기준일 때만 쓴다
+이력_가중치 = 0.05
 
 # 총점에 섞는 항목. similarity 는 대체 후보 화면에 보여 주는 이름일 뿐이다.
 _점수_키 = frozenset(SCORE_LABELS) - {"similarity"}
@@ -65,6 +72,7 @@ def decide(
         # 전체 인기 기준이면 개인 프로필을 따지지 않는다
         가중치["personalization"] = 0.0
         가중치["popularity"] = max(가중치.get("popularity", 0.0), 인기_가중치)
+    가중치["history"] = 이력_가중치 if basis == Target.SELF else 0.0
 
     return {
         키: (min(1.0, max(0.0, 가중치.get(키, 0.0))) if 키 in active else 0.0)

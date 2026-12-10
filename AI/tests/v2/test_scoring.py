@@ -246,6 +246,20 @@ async def test_full이면_LLM_배수를_곱한다(항목들, LLM):
 
 
 @pytest.mark.asyncio
+async def test_최근_관심사는_LLM_보정에서_빼고_배수를_곱하지_않는다(항목들, LLM):
+    """약하게 넣기로 한 값이 보정으로 커지면 과거 검색이 순위를 끌고 간다."""
+    불린 = LLM({"review": 1.0, "history": 3.0})
+    항목들(review=_항목({"p1": 0}), history=_항목({"p1": 100}))
+    결과 = await scoring.score_products(
+        [_상품("p1")], _맥락(), {"review": 0.95}, lite=False,
+    )
+    assert "history" not in 불린[0] and "review" in 불린[0]
+    비중 = {항목["key"]: 항목["weight"] for 항목 in 결과[0]["breakdown"]}
+    assert 비중["history"] == pytest.approx(0.05)
+    assert 결과[0]["total"] == 5
+
+
+@pytest.mark.asyncio
 async def test_LLM_응답을_정해진_시간만_기다린다(항목들, LLM):
     """SDK 기본값(10분)에 맡기면 보정 단계가 추천 전체를 붙잡는다."""
     LLM({"review": 1.0})
