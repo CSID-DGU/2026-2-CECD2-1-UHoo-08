@@ -87,6 +87,9 @@ def _레코드_검사(rec: dict, 접두어: str, 골든: bool, 파일: str = "")
             if 모르는:
                 문제.append(f"시나리오 골든셋에 모르는 성질이 있다: {모르는}")
 
+        if 접두어 == "recognize-g":
+            문제 += _사진_인식_검사(rec)
+
     for i, 보유 in enumerate(rec.get("inventory") or []):
         if not isinstance(보유, dict) or not 보유.get("product_id"):
             문제.append(f"inventory[{i}] 에 product_id 가 없다")
@@ -95,6 +98,31 @@ def _레코드_검사(rec: dict, 접두어: str, 골든: bool, 파일: str = "")
         if 사용 is not None and 사용 not in USAGE_TYPES:
             문제.append(f"inventory[{i}].usage_type 이 알 수 없는 값이다: {사용!r}")
 
+    return 문제
+
+
+def _사진_인식_검사(rec: dict) -> list[str]:
+    """사진 인식 골든셋. 사진 파일이 있는지, 정답 자리가 맞는지 본다."""
+    from eval.run_recognize_eval import NOT_IN_MASTER, TAGS, UNKNOWN
+
+    문제: list[str] = []
+    사진 = (rec.get("input") or {}).get("image") if isinstance(rec.get("input"), dict) else None
+    if not isinstance(사진, str) or not 사진:
+        문제.append("input.image 에 사진 경로가 없다")
+    elif not (AI_ROOT / 사진).is_file():
+        문제.append(f"사진 파일이 없다: {사진}")
+    elif not 사진.startswith("eval/assets/recognize/") or not 사진.lower().endswith((".jpg", ".jpeg")):
+        문제.append(f"사진은 eval/assets/recognize/ 의 JPEG 다: {사진}")
+
+    정답 = rec.get("expected", {}).get("product_id") if isinstance(rec.get("expected"), dict) else None
+    태그 = rec.get("tags") or []
+    if 정답 != UNKNOWN and not _상품_id_같다(정답):
+        문제.append(f"expected.product_id 는 상품 id 나 {UNKNOWN} 다: {정답!r}")
+    if (정답 == UNKNOWN) != (NOT_IN_MASTER in 태그):
+        문제.append(f"expected.product_id 가 {UNKNOWN} 이면 태그 {NOT_IN_MASTER} 를, 아니면 그 태그를 빼고 쓴다")
+    모르는 = sorted(set(태그) - TAGS)
+    if 모르는:
+        문제.append(f"사진 인식 골든셋에 모르는 태그가 있다: {모르는}")
     return 문제
 
 
