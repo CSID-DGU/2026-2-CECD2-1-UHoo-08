@@ -50,7 +50,10 @@ def 수정_바깥(바깥, monkeypatch):
         바깥.setdefault("job", []).append(job_id)
         return 이전 if job_id == "parent" else {"id": job_id, "refine_presets": ["CHEAPER"]}
 
-    저장소 = types.SimpleNamespace(load_job=load_job)
+    async def recent_queries(user_id, **_):
+        return []
+
+    저장소 = types.SimpleNamespace(load_job=load_job, recent_queries=recent_queries)
     import services
     monkeypatch.setitem(sys.modules, "services.job_store", 저장소)
     monkeypatch.setattr(services, "job_store", 저장소, raising=False)

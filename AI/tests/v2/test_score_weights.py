@@ -6,12 +6,12 @@
 import pytest
 
 from contracts.query_spec import QuerySpec, RequestType
-from rules.score_weights import DEFAULT_WEIGHTS, decide
+from rules.score_weights import DEFAULT_WEIGHTS, decide, 이력_가중치
 from services import preference_apply
 
 _모두 = {
     "budget_fit", "price_value", "review", "personalization",
-    "env_fit", "value_signal", "query_fit", "popularity",
+    "env_fit", "value_signal", "query_fit", "popularity", "history",
 }
 # B, C 항목이 아직 없을 때
 _A만 = _모두 - {"env_fit", "value_signal"}
@@ -22,8 +22,23 @@ def _스펙(**값) -> QuerySpec:
 
 
 def test_선호_가중치가_없으면_기본_가중치에서_시작한다():
-    assert decide(None, _스펙(), "SELF", _모두) == DEFAULT_WEIGHTS
-    assert decide({}, _스펙(), "SELF", _모두) == DEFAULT_WEIGHTS
+    """본인 기준이면 최근 관심사만 켜진다."""
+    기대 = {**DEFAULT_WEIGHTS, "history": 이력_가중치}
+    assert decide(None, _스펙(), "SELF", _모두) == 기대
+    assert decide({}, _스펙(), "SELF", _모두) == 기대
+
+
+@pytest.mark.parametrize("기준, 기대", [("SELF", 0.05), ("OTHER", 0.0), ("POPULAR", 0.0)])
+def test_최근_관심사는_본인_기준일_때만_켠다(기준, 기대):
+    assert 이력_가중치 == 0.05
+    assert decide(None, _스펙(), 기준, _모두)["history"] == 기대
+
+
+@pytest.mark.parametrize("기준", ["SELF", "OTHER"])
+def test_최근_관심사는_선호_가중치를_읽지_않는다(기준):
+    """피드백으로 학습하는 항목이 아니다. 약하게 넣기로 한 값이 커지면 안 된다."""
+    결과 = decide({**DEFAULT_WEIGHTS, "history": 0.9}, _스펙(), 기준, _모두)
+    assert 결과["history"] == (이력_가중치 if 기준 == "SELF" else 0.0)
 
 
 def test_피드백에서_쓰는_기본_가중치와_같다():
@@ -99,6 +114,7 @@ def test_플래그를_함께_켜도_서로_덮지_않는다():
     assert 결과 == {
         "budget_fit": 0.25, "price_value": 0.25, "review": 0.25, "personalization": 0.0,
         "env_fit": 0.25, "value_signal": 0.3, "query_fit": 0.3, "popularity": 0.35,
+        "history": 0.0,
     }
 
 

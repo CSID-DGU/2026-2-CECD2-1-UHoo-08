@@ -1,7 +1,7 @@
 """LLM 보정 없이 가볍게 채점한다.
 
 READS:  scenario, alternatives, candidates, product_meta, query_spec, user_profile, inventory,
-        env_summary, weight_prior, intent_vector, job_id, user_id
+        env_summary, weight_prior, intent_vector, history_vector, job_id, user_id
 WRITES: alternatives, alternatives_dropped_count, scored, product_meta
 
     상품 평가   대체 후보를 채점한다. 점수 분해 맨 앞에 "비슷한 정도"를 둔다.

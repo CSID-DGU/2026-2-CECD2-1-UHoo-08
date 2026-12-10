@@ -81,6 +81,7 @@ async def test_맥락과_선호_가중치를_넘기고_full로_채점한다(대�
         user_profile={"skin_type": "DRY"},
         inventory=[{"product_id": "o1", "category": "base", "price": 20000}],
         intent_vector=[0.1, 0.2],
+        history_vector=[0.3, 0.4],
         weight_prior={"review": 0.5},
     ))
     채점 = 기록["채점"][0]
@@ -92,10 +93,13 @@ async def test_맥락과_선호_가중치를_넘기고_full로_채점한다(대�
     assert ctx.user_profile == {"skin_type": "DRY"}
     assert ctx.inventory[0]["price"] == 20000
     assert ctx.intent_vector == [0.1, 0.2]
+    assert ctx.history_vector == [0.3, 0.4]
 
 
 @pytest.mark.asyncio
 async def test_질의_벡터가_비어_있으면_없는_것으로_본다(대역):
     기록 = 대역({"p1": {"name": "쿠션", "category": "base"}})
-    await score_node.score(_상태(candidates=[{"product_id": "p1"}], intent_vector=[]))
+    await score_node.score(_상태(candidates=[{"product_id": "p1"}], intent_vector=[],
+                                history_vector=[]))
     assert 기록["채점"][0]["ctx"].intent_vector is None
+    assert 기록["채점"][0]["ctx"].history_vector is None

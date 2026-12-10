@@ -92,6 +92,12 @@ def 바깥(monkeypatch):
                match_reviews=match_reviews, match_user_contexts=match_user_contexts)
     _가짜_모듈(monkeypatch, "db.product_reader", get_products_full=get_products_full)
     _가짜_모듈(monkeypatch, "db.trend_reader", get_trending_product_ids=lambda: {"p2"})
+    from services import job_store
+
+    async def recent_queries(user_id, **_):
+        return []
+
+    monkeypatch.setattr(job_store, "recent_queries", recent_queries)
     _가짜_모듈(monkeypatch, "agents.collaborative_agent", run_collaborative=run_collaborative)
     _가짜_모듈(monkeypatch, "services.llm",
                LLMRole=types.SimpleNamespace(WEIGHT="weight", COMPOSE="compose"),

@@ -1,7 +1,7 @@
 """후보에 점수를 매겨 총점 순으로 줄 세운다.
 
 READS:  candidates, product_meta, query_spec, user_profile, inventory, env_summary,
-        weight_prior, intent_vector, job_id, user_id
+        weight_prior, intent_vector, history_vector, job_id, user_id
 WRITES: scored, product_meta
 
 후보는 검색 유사도 순 상위 몇 개만 채점한다. 후기 점수는 상품마다 DB 를 부르고
@@ -56,6 +56,7 @@ def score_context(state: GraphState) -> ScoreContext:
         inventory=state.get("inventory") or [],
         env_summary=state.get("env_summary"),
         intent_vector=state.get("intent_vector") or None,
+        history_vector=state.get("history_vector") or None,
     )
 
 
