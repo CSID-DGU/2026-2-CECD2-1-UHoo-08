@@ -6,8 +6,9 @@ products 테이블에서 추천 결과·후보 필터링에 필요한 메타 정
 본 모듈은 읽기만 담당해 역할이 겹치지 않는다.
 """
 import json
+import logging
 
-from typing import Dict, List, Optional, TypedDict
+from typing import Dict, List, NotRequired, Optional, TypedDict
 
 from db.supabase_client import get_supabase
 # 아래 함수 인자 product_types 와 이름이 겹쳐 다른 이름으로 가져온다
@@ -21,6 +22,8 @@ class ProductMeta(TypedDict):
     category: str
     image_url: Optional[str]
     price: Optional[int]
+    # 사진 인식 비교용 영문 제품명. list_products_meta 만 채운다
+    name_en: NotRequired[Optional[str]]
 
 
 # feature_vec이 포함된 확장 타입 (discovery_agent 전용)
@@ -118,6 +121,13 @@ def get_products_meta(product_ids: List[str]) -> Dict[str, ProductMeta]:
 # Supabase(PostgREST)는 한 번에 최대 1,000행만 돌려준다. 그보다 많으면 나눠 읽는다.
 _PAGE_SIZE = 1000
 
+# 상품 목록 전체를 읽을 때 더 읽는 열. 공용 _COLUMNS 에 넣지 않아, 영문 제품명 열을
+# 추가하기 전의 DB 에서도 다른 조회는 그대로 돈다
+_NAME_EN = "name_en"
+_영문명_없음_알림 = False
+
+logger = logging.getLogger(__name__)
+
 
 def list_products_meta() -> List[ProductMeta]:
     """
@@ -129,17 +139,41 @@ def list_products_meta() -> List[ProductMeta]:
     다 읽을 때까지 product_id 순서로 나눠 읽는다. 마지막으로 읽은 id 다음부터 읽으므로,
     읽는 사이에 앞쪽 행이 지워져도 뒤의 행을 건너뛰지 않는다. 서버 상한이 _PAGE_SIZE 보다
     낮으면 페이지가 덜 차서 돌아오므로, 빈 페이지가 나올 때까지 읽는다.
+
+    영문명도 함께 읽는다(name_en). 그 열이 없는 DB 면 경고를 한 번 남기고 영문명 없이 읽는다.
+    사진 인식은 영문명이 없는 상품을 한글 이름으로만 견준다.
     """
+    global _영문명_없음_알림
+
+    try:
+        rows = _전부_읽기(f"{_COLUMNS}, {_NAME_EN}")
+    except Exception as 오류:
+        if _NAME_EN not in str(오류):
+            raise
+        if not _영문명_없음_알림:
+            logger.warning("products.name_en 열이 없어 영문 제품명 없이 읽는다. 045 마이그레이션 전이다")
+            _영문명_없음_알림 = True
+        rows = _전부_읽기(_COLUMNS)
+    metas: List[ProductMeta] = []
+    for row in rows:
+        meta = _row_to_meta(row)
+        meta["name_en"] = row.get(_NAME_EN)
+        metas.append(meta)
+    return metas
+
+
+def _전부_읽기(columns: str) -> List[dict]:
+    """products 를 product_id 순으로 끝까지 나눠 읽는다."""
     sb = get_supabase()
     rows: List[dict] = []
     last_id = None
     while True:
-        query = sb.table("products").select(_COLUMNS)
+        query = sb.table("products").select(columns)
         if last_id is not None:
             query = query.gt("product_id", last_id)
         page = query.order("product_id").limit(_PAGE_SIZE).execute().data or []
         if not page:
-            return [_row_to_meta(row) for row in rows]
+            return rows
         rows.extend(page)
         last_id = page[-1]["product_id"]
 
