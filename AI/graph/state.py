@@ -75,6 +75,8 @@ class GraphState(TypedDict, total=False):
     budget_overflow: dict | None
     # 그 브랜드에 조건에 맞는 상품이 없어 브랜드를 빼고 찾았을 때, 뺀 브랜드
     brand_fallback: str | None
+    # Retrieve 가 조건 수정 재정렬에서 남은 후보가 모자라 새로 찾아 합쳤으면 True
+    refine_fallback: bool
     # Refine 이 쓰고 Retrieve 가 읽는다. 이전 검색에서 뺀 브랜드를 되살려 다시 찾는 중이면 True
     brand_restored: bool
     # 후보의 상품 정보. Retrieve, Discovery, Alternative, Collaborative 가 채우고

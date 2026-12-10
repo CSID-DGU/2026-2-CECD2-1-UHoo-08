@@ -3,7 +3,7 @@
 READS:  scenario, raw_query, query_spec, job_id, user_id, user_profile, env_summary,
         env_conditions, budget_plan, refine_mode, brand_restored, candidates, product_meta
 WRITES: candidates, product_meta, intent_vector, history_vector, budget_overflow,
-        brand_fallback, query_spec
+        brand_fallback, refine_fallback, query_spec
 
 경로와 상태를 보고 찾는 방법을 고른다.
 
@@ -11,12 +11,21 @@ WRITES: candidates, product_meta, intent_vector, history_vector, budget_overflow
     환경      기본과 같다. 요즘 환경에 필요한 기능을 검색 문장에 더한다(거르지는 않는다)
     재정렬    조건 수정에서 이전 후보를 다시 줄 세울 때다. 새로 찾지 않고 바뀐 질의로
               임베딩만 다시 만든 뒤 필터를 다시 건다. 브랜드로 찾은 이전 후보가 다 빠지면
-              기본으로 새로 찾는다
+              기본으로 새로 찾는다. 남은 후보가 모자라면 새로 찾아 합친다(아래)
     칸별      예산 세트다. 칸마다 따로 찾는다. 칸 가격 상한은 걸지 않는다(조합은 Bundle 이 정한다)
     홈        홈 환경 추천이다. 보유 제품이 덮지 못한 기능마다 찾는다
 
 찾은 뒤에는 질의 조건(제품 종류, 예산, 제외 성분)을 어긴 후보를 거른다(rules/retrieve_filter.py).
 거르려면 가격과 특징이 필요해서 상품 정보를 여기서 읽고, 뒤 단계가 다시 읽지 않게 상태에 남긴다.
+
+조건 수정 재정렬에서 거르고 남은 후보가 재검색_기준보다 적으면, 바뀐 질의로 새로 찾아
+이전 후보와 합친다. 예산을 낮추거나 제외 성분을 더하면 이전 후보 40개 안에서만 거르게 되어,
+4개만 남아도 그 4개로 결과를 만들기 때문이다. 새 후보도 같은 조건(종류, 예산, 제외 성분)으로
+거른다. 합칠 때 이전 후보는 유사도와 상관없이 앞에 두고 새 후보는 남은 자리를 채운다. 새 후보의
+유사도가 더 높아도 이전 후보가 자리를 잃지 않게 하려는 것이다. 채점 대상을 고를 때도 이전 후보
+(source 가 rerank)를 먼저 넣는다(score). 유사도 값은 바꾸지 않는다.
+새로 찾아 합쳤으면 refine_fallback 을 참으로 남긴다. 이 보완은 예산 밖 상품으로 채우기보다
+먼저 돈다. 예산 안의 새 후보가 있으면 예산 밖 상품보다 그쪽이 낫다.
 
 조건 수정에서 예산 상한을 지키는 후보가 모자라면 예산 밖 상품으로 채운다. "더 저렴하게"를
 거듭하면 상한이 상품 마스터의 가장 싼 가격보다 낮아져 결과가 비기 때문이다. 종류와 제외
@@ -66,6 +75,8 @@ logger = logging.getLogger(__name__)
 채울_검색_수 = 200
 # 브랜드로 좁힐 때 찾는 수. 한 브랜드의 상품은 적어서 상품 마스터 전체를 볼 만큼 넓게 찾는다
 브랜드_검색_수 = 400
+# 조건 수정 재정렬에서 거르고 남은 후보가 이보다 적으면 새로 찾아 합친다. 결과 카드 수와 같다
+재검색_기준 = 10
 
 _홈_경로 = "HOME_ENV"
 _조건_수정_경로 = "S7_REFINE"
@@ -162,6 +173,28 @@ async def _예산_밖_채우기(
     return [*후보들, *채운], 메타, 기록
 
 
+async def _모자라면_다시_찾기(
+    spec: QuerySpec, 벡터: list[float] | None, 후보들: list[dict], 메타: dict,
+) -> tuple[list[dict], dict, bool]:
+    """재정렬에서 남은 후보가 모자라면 바뀐 질의로 새로 찾아 합친다.
+
+    (후보, 상품 정보, 새로 찾았는가)를 돌려준다. 이전 후보를 먼저 두고, 새 후보 중 이전에 없던
+    것을 유사도 순으로 뒤에 붙여 기본_남길_수 개까지 남긴다. 유사도 값은 바꾸지 않는다.
+    """
+    if 벡터 is None or len(후보들) >= 재검색_기준:
+        return 후보들, 메타, False
+    있는 = {후보["product_id"] for 후보 in 후보들}
+    찾은 = await _찾기(벡터, spec.category, 브랜드_검색_수 if spec.brand else 기본_검색_수)
+    새로, 메타 = await _거르기(
+        [후보 for 후보 in _후보(찾은, "retrieve") if 후보["product_id"] not in 있는],
+        메타, spec, 기본_남길_수,
+    )
+    # 이전 후보는 재검색_기준보다 적어 늘 다 남는다. 새 후보는 남은 자리를 유사도 순으로 채운다
+    합친 = [*후보들, *새로]
+    logger.info("retrieve: 재정렬 뒤 후보가 %d개뿐이라 새로 찾아 %d개를 더한다.", len(후보들), len(새로))
+    return 합친[:기본_남길_수], 메타, True
+
+
 async def _예산만_걸렸나(
     state: GraphState, spec: QuerySpec, 후보들: list[dict], 메타: dict,
 ) -> bool:
@@ -240,9 +273,10 @@ async def _재정렬(state: GraphState, spec: QuerySpec) -> dict:
         # 이전 후보는 그 브랜드 상품뿐이라 브랜드를 빼고 다시 걸러도 빈다. 새로 찾는다.
         # 이전 후보에 없던 그 브랜드 상품이 있을 수 있어 브랜드부터 찾는다
         return await _기본(state, spec)
+    후보들, 메타, 다시_찾음 = await _모자라면_다시_찾기(spec, 벡터, 후보들, 메타)
     후보들, 메타, 채운 = await _예산_밖_채우기(state, spec, 벡터, 후보들, 메타)
     return {"candidates": 후보들, "product_meta": 메타, "intent_vector": 벡터,
-            "history_vector": 이력, "budget_overflow": 채운}
+            "history_vector": 이력, "budget_overflow": 채운, "refine_fallback": 다시_찾음}
 
 
 async def _칸별(state: GraphState, spec: QuerySpec, 칸들: list[dict]) -> dict:

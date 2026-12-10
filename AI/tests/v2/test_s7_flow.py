@@ -84,9 +84,10 @@ async def test_조건_수정_경로가_이전_후보를_다시_줄_세워_순위
     assert 결과["notice"] == "24,000원 이하 제품은 2개예요. 예산을 조금 넘는 제품도 함께 보여드려요"
 
     # 3만원 → 2.4만원. 이전 후보를 다시 줄 세운다. 예산을 지킨 후보가 둘뿐이라
-    # 예산 밖 상품을 채우려고 한 번 넓게 찾는다
+    # 새로 찾아 합치고, 그래도 모자라 예산 밖 상품을 채우려고 한 번 더 넓게 찾는다
     assert 상태["refine_mode"] == "RERANK"
-    assert 수정_바깥["검색"] == [("base", retrieve.채울_검색_수)]
+    assert 수정_바깥["검색"] == [("base", retrieve.기본_검색_수), ("base", retrieve.채울_검색_수)]
+    assert 상태["refine_fallback"] is True
     assert 상태["budget_overflow"] == {"budget_max": 24000, "within": 2, "filled": 4}
     assert 결과["query"]["budgetMax"] == 24000
     assert 결과["query"]["raw"] == "더 저렴한 제품으로"
