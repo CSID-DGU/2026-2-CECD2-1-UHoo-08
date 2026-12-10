@@ -92,11 +92,11 @@ async def recent_queries(
     """
     import asyncio
 
-    from db.supabase_client import get_supabase
-
     기한 = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
 
     def _읽기() -> list[dict]:
+        from db.supabase_client import get_supabase
+
         return (
             get_supabase().table(_TABLE)
             .select("id, raw_query")

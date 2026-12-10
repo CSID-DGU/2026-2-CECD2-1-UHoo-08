@@ -63,6 +63,9 @@ class GraphState(TypedDict, total=False):
 
     # ── 후보 흐름 ─────────────────────────────────────────
     intent_vector: list[float]
+    # Retrieve 가 쓰고 Score 가 읽는다. 사용자의 최근 검색을 임베딩한 것(본인 기준만).
+    # 후보를 찾는 데는 쓰지 않고 "최근 관심사" 점수에만 쓴다. 없으면 None.
+    history_vector: list[float] | None
     # 모양을 항상 같게 유지한다: {product_id, source, similarity, slot_key?, env_keys?}
     # slot_key 는 예산 세트에서 칸별로 찾은 후보에만 있다.
     # env_keys 는 홈 환경에서 그 상품을 찾은 기능 키 전부다. source 는 처음 찾은 기능이다.

@@ -1,8 +1,9 @@
 """질의로 추천 후보를 찾는다.
 
-READS:  scenario, raw_query, query_spec, user_id, user_profile, env_summary, env_conditions,
-        budget_plan, refine_mode, brand_restored, candidates, product_meta
-WRITES: candidates, product_meta, intent_vector, budget_overflow, brand_fallback, query_spec
+READS:  scenario, raw_query, query_spec, job_id, user_id, user_profile, env_summary,
+        env_conditions, budget_plan, refine_mode, brand_restored, candidates, product_meta
+WRITES: candidates, product_meta, intent_vector, history_vector, budget_overflow,
+        brand_fallback, query_spec
 
 경로와 상태를 보고 찾는 방법을 고른다.
 
@@ -30,6 +31,11 @@ over_budget 을 달고, 무엇을 얼마나 채웠는지 budget_overflow 에 남
 뺀 브랜드를 되살려 그 브랜드부터 다시 찾는다(refine).
 
 intent_vector 는 리뷰 점수가 쓴다. 칸별, 홈에서는 질의 전체를 임베딩한 것 하나를 쓴다.
+
+history_vector 는 사용자의 최근 검색을 임베딩한 것으로, 점수의 "최근 관심사" 항목이 쓴다.
+후보를 찾는 데는 쓰지 않는다. 기본과 재정렬에서 검색 벡터와 함께 만든다. 조건 수정 전후의
+점수 항목이 같아야 순위 변화가 조건 때문인지 알 수 있어서 재정렬도 만든다. 칸별, 홈은
+쓰지 않는다(None).
 
 임베딩, DB 모듈은 함수 안에서 가져온다.
 """
@@ -186,14 +192,27 @@ def _브랜드_빼기(spec: QuerySpec) -> tuple[QuerySpec, dict]:
     return 뺀, {"brand_fallback": spec.brand, "query_spec": 뺀.model_dump(mode="json")}
 
 
-async def _기본(state: GraphState, spec: QuerySpec) -> dict:
-    _, 벡터 = await search_text.query_vector(
-        spec, state.get("raw_query"),
-        user_id=state.get("user_id"), extra_conditions=_환경_조건(state, spec),
+async def _두_벡터(
+    state: GraphState, spec: QuerySpec, extra_conditions: list[str] | None = None,
+) -> tuple[list[float] | None, list[float] | None]:
+    """(검색 벡터, 이력 벡터). 둘을 동시에 만든다. 검색할 말이 없으면 둘 다 만들지 않는다."""
+    if not search_text.build(spec, state.get("raw_query"), extra_conditions or []):
+        return None, None
+    (_, 벡터), 이력 = await asyncio.gather(
+        search_text.query_vector(
+            spec, state.get("raw_query"),
+            user_id=state.get("user_id"), extra_conditions=extra_conditions or [],
+        ),
+        search_text.history_vector(spec, state.get("user_id"), state.get("job_id")),
     )
+    return 벡터, 이력
+
+
+async def _기본(state: GraphState, spec: QuerySpec) -> dict:
+    벡터, 이력 = await _두_벡터(state, spec, _환경_조건(state, spec))
     if 벡터 is None:
         logger.warning("retrieve: 검색할 말이 없다. 후보 없이 넘긴다.")
-        return {"candidates": [], "intent_vector": None}
+        return {"candidates": [], "intent_vector": None, "history_vector": None}
     메타 = state.get("product_meta") or {}
     뺀: dict = {}
     if spec.brand:
@@ -206,13 +225,11 @@ async def _기본(state: GraphState, spec: QuerySpec) -> dict:
         후보들, 메타 = await _거르기(_후보(찾은, "retrieve"), 메타, spec, 기본_남길_수)
     후보들, 메타, 채운 = await _예산_밖_채우기(state, spec, 벡터, 후보들, 메타)
     return {"candidates": 후보들, "product_meta": 메타, "intent_vector": 벡터,
-            "budget_overflow": 채운, **뺀}
+            "history_vector": 이력, "budget_overflow": 채운, **뺀}
 
 
 async def _재정렬(state: GraphState, spec: QuerySpec) -> dict:
-    _, 벡터 = await search_text.query_vector(
-        spec, state.get("raw_query"), user_id=state.get("user_id"),
-    )
+    벡터, 이력 = await _두_벡터(state, spec)
     # 이전에 예산 밖으로 채운 표시는 지운다. 이번 상한으로 다시 판단한다
     이전 = [
         {**{k: v for k, v in 후보.items() if k != "over_budget"}, "source": "rerank"}
@@ -225,7 +242,7 @@ async def _재정렬(state: GraphState, spec: QuerySpec) -> dict:
         return await _기본(state, spec)
     후보들, 메타, 채운 = await _예산_밖_채우기(state, spec, 벡터, 후보들, 메타)
     return {"candidates": 후보들, "product_meta": 메타, "intent_vector": 벡터,
-            "budget_overflow": 채운}
+            "history_vector": 이력, "budget_overflow": 채운}
 
 
 async def _칸별(state: GraphState, spec: QuerySpec, 칸들: list[dict]) -> dict:
@@ -250,7 +267,8 @@ async def _칸별(state: GraphState, spec: QuerySpec, 칸들: list[dict]) -> dic
             _후보(찾은, "retrieve", slot_key=칸.get("slot_key")), 메타, 칸_스펙, 칸_남길_수,
         )
         후보들.extend(칸_후보)
-    return {"candidates": 후보들, "product_meta": 메타, "intent_vector": 벡터}
+    return {"candidates": 후보들, "product_meta": 메타, "intent_vector": 벡터,
+            "history_vector": None}
 
 
 async def _홈(state: GraphState, spec: QuerySpec) -> dict:
@@ -262,7 +280,7 @@ async def _홈(state: GraphState, spec: QuerySpec) -> dict:
         if 필요.get("key") in 덮이지_않은
     ]
     if not 필요들:
-        return {"candidates": [], "intent_vector": None}
+        return {"candidates": [], "intent_vector": None, "history_vector": None}
 
     메타 = state.get("product_meta") or {}
     후보들: list[dict] = []
@@ -293,7 +311,8 @@ async def _홈(state: GraphState, spec: QuerySpec) -> dict:
                 있던["env_keys"].append(필요["key"])
 
     이름들 = " ".join(필요.get("label") or 필요["key"] for 필요 in 필요들)
-    return {"candidates": 후보들, "product_meta": 메타, "intent_vector": await search_text.embed(이름들)}
+    return {"candidates": 후보들, "product_meta": 메타,
+            "intent_vector": await search_text.embed(이름들), "history_vector": None}
 
 
 async def retrieve(state: GraphState) -> dict:

@@ -20,7 +20,7 @@ import asyncio
 import logging
 from typing import Iterable
 
-from contracts.query_spec import QuerySpec
+from contracts.query_spec import QuerySpec, Target
 
 logger = logging.getLogger(__name__)
 
@@ -66,3 +66,22 @@ async def query_vector(
     if not 문장:
         return "", None
     return 문장, await embed(문장)
+
+
+async def history_vector(
+    spec: QuerySpec, user_id: str | None, job_id: str | None,
+) -> list[float] | None:
+    """사용자의 최근 검색을 이어 붙여 한 번 임베딩한 벡터. 점수의 "최근 관심사" 항목이 쓴다.
+
+    본인 기준이고 user_id 가 있을 때만 만든다. 다른 사람 선물용, 전체 인기 기준에서는
+    요청한 사람의 취향이 결과를 흐린다. 최근 검색이 없으면 None 이다.
+    후보를 찾는 데는 쓰지 않는다. 과거가 후보 자체를 끌고 가지 않게 하려는 것이다.
+    """
+    if spec.target is not Target.SELF or not user_id:
+        return None
+    from services import job_store
+
+    문장들 = await job_store.recent_queries(user_id, exclude_job_id=job_id)
+    if not 문장들:
+        return None
+    return await embed(" ".join(문장들))
