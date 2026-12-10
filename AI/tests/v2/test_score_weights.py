@@ -11,7 +11,7 @@ from services import preference_apply
 
 _모두 = {
     "budget_fit", "price_value", "review", "personalization",
-    "env_fit", "value_signal", "query_fit", "popularity",
+    "env_fit", "value_signal", "query_fit", "popularity", "history",
 }
 # B, C 항목이 아직 없을 때
 _A만 = _모두 - {"env_fit", "value_signal"}
@@ -99,6 +99,7 @@ def test_플래그를_함께_켜도_서로_덮지_않는다():
     assert 결과 == {
         "budget_fit": 0.25, "price_value": 0.25, "review": 0.25, "personalization": 0.0,
         "env_fit": 0.25, "value_signal": 0.3, "query_fit": 0.3, "popularity": 0.35,
+        "history": 0.0,
     }
 
 

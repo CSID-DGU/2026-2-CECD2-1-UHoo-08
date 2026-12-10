@@ -23,6 +23,7 @@ SCORE_LABELS: dict[str, str] = {
     "query_fit": "조건 일치",
     "popularity": "인기",
     "similarity": "비슷한 정도",
+    "history": "최근 관심사",
 }
 
 
@@ -68,6 +69,8 @@ class ScoreContext(BaseModel):
     category_stats: dict[str, Any] = Field(default_factory=dict)
     # 질의 문장의 임베딩. 리뷰 점수가 리뷰와 비교한다. 없으면 리뷰 점수는 None 이다.
     intent_vector: list[float] | None = None
+    # 사용자의 최근 검색 임베딩. "최근 관심사" 점수가 쓴다. 없으면 그 점수는 None 이다.
+    history_vector: list[float] | None = None
 
 
 class Scorer(Protocol):

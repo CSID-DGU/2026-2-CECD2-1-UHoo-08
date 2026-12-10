@@ -13,8 +13,8 @@ from contracts.query_spec import QuerySpec, Target
 from contracts.score import SCORE_LABELS
 
 # 사용자 선호 가중치가 없을 때 쓰는 값. build_score 가 합을 1로 맞추므로 합이 1일
-# 필요는 없다. env_fit, value_signal, query_fit, popularity 는 요청에 따라 켜는
-# 항목이라 0 이다.
+# 필요는 없다. env_fit, value_signal, query_fit, popularity, history 는 요청에 따라
+# 켜는 항목이라 0 이다.
 DEFAULT_WEIGHTS: dict[str, float] = {
     "budget_fit": 0.25,
     "price_value": 0.25,
@@ -24,6 +24,7 @@ DEFAULT_WEIGHTS: dict[str, float] = {
     "value_signal": 0.0,
     "query_fit": 0.0,
     "popularity": 0.0,
+    "history": 0.0,
 }
 
 # 요청 플래그가 켜는 항목의 최소 가중치. 선호 가중치가 더 크면 선호 가중치를 쓴다.

@@ -4,7 +4,8 @@ Supabase pgvector RPC 함수 4종을 Python에서 타입 안전하게 호출하�
 모든 RPC는 service_role 권한으로 실행되며, get_supabase()를 통해서만 접근한다.
 TypedDict로 반환 타입을 명시해 IDE 자동완성과 타입 체크를 지원한다.
 """
-from typing import List, Optional, TypedDict
+import json
+from typing import Dict, List, Optional, TypedDict
 
 from db.supabase_client import get_supabase
 
@@ -128,3 +129,26 @@ def match_user_contexts(
         },
     ).execute()
     return res.data or []
+
+def get_product_vectors(product_ids: List[str]) -> Dict[str, List[float]]:
+    """상품들의 특징 벡터 {product_id: 벡터}. 벡터가 아직 없는 상품은 빠진다.
+
+    점수의 "최근 관심사" 항목이 최근 검색 벡터와 견준다. pgvector 값은 REST 로 읽으면
+    "[0.1,0.2,...]" 문자열로 오므로 float 목록으로 바꾼다.
+    """
+    if not product_ids:
+        return {}
+    res = (
+        get_supabase().table("product_embeddings")
+        .select("product_id, feature_vec")
+        .in_("product_id", list(product_ids))
+        .execute()
+    )
+    벡터들: Dict[str, List[float]] = {}
+    for 행 in res.data or []:
+        값 = 행.get("feature_vec")
+        if isinstance(값, str):
+            값 = json.loads(값)
+        if 값:
+            벡터들[행["product_id"]] = [float(x) for x in 값]
+    return 벡터들
