@@ -19,11 +19,12 @@ import argparse
 import asyncio
 import json
 import logging
+import sys
 
-from services.review_sentiment_job import run
+from services.review_sentiment_job import run, 보여줄_예시_수
 
 # 미리 보기에서 --limit 을 주지 않았을 때 묻는 조각 수
-미리보기_기본_수 = 20
+미리보기_기본_수 = 보여줄_예시_수
 _표시 = {1: "긍정", 0: "중립", -1: "부정"}
 
 
@@ -44,12 +45,16 @@ def main() -> None:
     나온 = asyncio.run(run(write=not args.dry_run, limit=limit, product_id=args.product))
 
     if args.dry_run:
-        for 글, 값 in 나온.samples[:미리보기_기본_수]:
+        for 글, 값 in 나온.samples:
             print(f"[{_표시[값]}] {글[:120]}")
     stats = dict(나온.stats)
     print(json.dumps(stats, ensure_ascii=False, indent=2))
     print(f"긍정 {_비율(stats, 'positive')}, 중립 {_비율(stats, 'neutral')}, 부정 {_비율(stats, 'negative')}, "
           f"비어 있는 채로 남음 {stats.get('left_null', 0)}개")
+    # 다른 묶음은 끝까지 처리하되, 저장에 실패한 조각이 있으면 실패로 끝내 호출하는 쪽이 알게 한다
+    if stats.get("write_failed", 0):
+        print(f"저장 실패 {stats['write_failed']}개. 다시 실행하면 그 조각만 다시 묻는다", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

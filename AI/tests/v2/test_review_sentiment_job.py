@@ -201,3 +201,56 @@ def test_id_와_값을_같은_순서의_배열로_한_번에_저장한다(가짜
 def test_저장할_것이_없으면_DB_를_부르지_않는다(가짜_DB):
     assert review_sentiment_store.save({}) == 0
     가짜_DB.rpc.assert_not_called()
+
+
+# 미리 보기 예시와 저장 실패
+
+@pytest.mark.asyncio
+async def test_저장하는_실행에서는_예시를_모으지_않는다(저장소):
+    저장소["조각"] = _조각(3)
+    나온 = await job.run(llm=_가짜_모델(_모두(1)))
+    assert 나온.samples == []
+
+
+@pytest.mark.asyncio
+async def test_미리_보기_예시는_정한_수까지만_모은다(저장소, monkeypatch):
+    monkeypatch.setattr(job, "보여줄_예시_수", 2)
+    저장소["조각"] = _조각(5)
+    나온 = await job.run(llm=_가짜_모델(_모두(0)), write=False)
+    assert len(나온.samples) == 2
+    assert 나온.stats["classified"] == 5
+
+
+@pytest.mark.asyncio
+async def test_저장에_실패한_조각은_비어_있는_채로_남은_수에도_센다(저장소):
+    저장소["조각"] = _조각(2)
+    저장소["저장_오류"] = RuntimeError("연결 끊김")
+    나온 = await job.run(llm=_가짜_모델({"1": 1}))
+    # 값을 못 받은 1개 + 저장에 실패한 1개
+    assert 나온.stats["left_null"] == 2
+
+
+def _스크립트_실행(monkeypatch, 모듈, 인자, stats):
+    """run 을 정해 둔 통계로 바꿔 스크립트의 main 을 부른다."""
+    import sys
+    from collections import Counter
+
+    async def 가짜_run(**_):
+        return job.결과(stats=Counter(stats))
+
+    monkeypatch.setattr(모듈, "run", 가짜_run)
+    monkeypatch.setattr(sys, "argv", ["스크립트", *인자])
+    모듈.main()
+
+
+def test_분류_스크립트는_저장_실패가_있으면_실패로_끝난다(monkeypatch):
+    from scripts import classify_review_sentiment as 스크립트
+    with pytest.raises(SystemExit) as 끝:
+        _스크립트_실행(monkeypatch, 스크립트, [], {"classified": 2, "write_failed": 1})
+    assert 끝.value.code == 1
+
+
+def test_분류_스크립트는_저장이_모두_되면_정상으로_끝난다(monkeypatch):
+    from scripts import classify_review_sentiment as 스크립트
+    _스크립트_실행(monkeypatch, 스크립트, [], {"classified": 2, "saved": 2})
+    _스크립트_실행(monkeypatch, 스크립트, ["--dry-run"], {"classified": 2})

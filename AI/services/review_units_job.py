@@ -48,6 +48,9 @@ logger = logging.getLogger(__name__)
 # 앞말을 뺀 나머지가 이보다 짧으면 원문에서 왔다고 보지 않는다
 핵심_최소_글자 = 5
 
+# 계획을 보여 줄 때 모아 두는 예시 조각 수. 전체 실행에서 원문을 모두 들고 있지 않게 한다
+보여줄_예시_수 = 10
+
 허용_값 = (-1, 0, 1)
 _값_이름 = {1: "positive", 0: "neutral", -1: "negative"}
 _글자_아님 = re.compile(r"[\W_]+")
@@ -161,7 +164,7 @@ class 결과:
     """한 번 실행한 결과. 쓰지 않는 실행(계획만)에서도 같은 모양이다."""
 
     stats: Counter = field(default_factory=Counter)
-    # (원문 조각, 나뉜 단위들). 계획을 보여 줄 때 쓴다
+    # (원문 조각, 나뉜 단위들). 계획만 볼 때 보여줄_예시_수까지 모은다
     samples: list[tuple[str, list[dict[str, Any]]]] = field(default_factory=list)
 
 
@@ -195,7 +198,8 @@ async def _한_상품(pid: str, llm, apply: bool) -> 결과:
         if 조각["id"] in 나뉜:
             for 단위 in 나뉜[조각["id"]]:
                 나온.stats[_값_이름[단위["sentiment"]]] += 1
-            나온.samples.append((조각["review_text"], 나뉜[조각["id"]]))
+            if not apply and len(나온.samples) < 보여줄_예시_수:
+                나온.samples.append((조각["review_text"], 나뉜[조각["id"]]))
 
     if not apply or not 나뉜:
         return 나온
@@ -247,7 +251,7 @@ async def run(
             나온.stats["products_failed"] += 1
             continue
         나온.stats.update(상품_결과.stats)
-        나온.samples.extend(상품_결과.samples)
+        나온.samples.extend(상품_결과.samples[:보여줄_예시_수 - len(나온.samples)])
         나온.stats["products"] += 1
         logger.info("의미 단위 진행: %s", dict(나온.stats))
     return 나온

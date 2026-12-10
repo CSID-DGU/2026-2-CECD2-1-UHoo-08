@@ -19,11 +19,10 @@ import argparse
 import asyncio
 import json
 import logging
+import sys
 
 from services.review_units_job import run
 
-# 계획을 보여 줄 때 화면에 나누는 예시 조각 수
-예시_수 = 10
 _표시 = {1: "긍정", 0: "중립", -1: "부정"}
 
 
@@ -38,7 +37,7 @@ def main() -> None:
     나온 = asyncio.run(run(apply=args.apply, limit=args.limit, product_id=args.product))
 
     if not args.apply:
-        for 원문, 단위들 in 나온.samples[:예시_수]:
+        for 원문, 단위들 in 나온.samples:
             print(f"\n[원문] {원문}")
             for 단위 in 단위들:
                 print(f"  [{_표시[단위['sentiment']]}] {단위['text']}")
@@ -47,6 +46,10 @@ def main() -> None:
     print(f"상품 {stats.get('products', 0)}개 (실패 {stats.get('products_failed', 0)}개), "
           f"옛 조각 {stats.get('chunks_split', 0)}개 → 새 단위 {stats.get('units', 0)}개, "
           f"나뉘지 않고 남은 조각 {stats.get('chunks_left', 0)}개")
+    # 다른 상품은 끝까지 처리하되, 실패한 상품이 있으면 실패로 끝내 호출하는 쪽이 알게 한다
+    if stats.get("products_failed", 0):
+        print(f"실패한 상품 {stats['products_failed']}개. 처음 상태 그대로라 다시 실행하면 된다", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

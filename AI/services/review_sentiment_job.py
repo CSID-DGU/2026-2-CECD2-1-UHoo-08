@@ -37,6 +37,9 @@ logger = logging.getLogger(__name__)
 # 묶음이 통째로 실패했을 때 다시 묻는 횟수
 재시도 = 1
 
+# 미리 보기에서 모아 두는 예시 수. 전체 실행에서 원문을 모두 들고 있지 않게 한다
+보여줄_예시_수 = 20
+
 허용_값 = (-1, 0, 1)
 _값_이름 = {1: "positive", 0: "neutral", -1: "negative"}
 
@@ -46,7 +49,7 @@ class 결과:
     """한 번 실행한 결과. 저장하지 않는 실행(미리 보기)에서도 같은 모양이다."""
 
     stats: Counter = field(default_factory=Counter)
-    # (조각 글, 분류 값). 미리 보기에서 화면에 보여 줄 것
+    # (조각 글, 분류 값). 미리 보기에서만 보여줄_예시_수까지 모은다
     samples: list[tuple[str, int]] = field(default_factory=list)
 
 
@@ -104,7 +107,8 @@ async def run(
     """감성이 비어 있는 조각을 분류한다. write=False 면 저장하지 않고 결과만 모은다.
 
     stats 키: asked(물은 조각), classified(값을 받은 조각), positive, neutral, negative,
-    left_null(값을 못 받아 비어 있는 채로 남은 조각), saved(저장된 행), write_failed(저장 실패 조각)
+    left_null(비어 있는 채로 남은 조각. 값을 못 받았거나 저장에 실패한 조각), saved(저장된 행),
+    write_failed(저장 실패 조각)
     """
     if llm is None:
         from services.llm import LLMRole, get_llm
@@ -123,7 +127,8 @@ async def run(
         글 = {r["id"]: r["review_text"] for r in 묶음}
         for 아이디, 값 in 값들.items():
             나온.stats[_값_이름[값]] += 1
-            나온.samples.append((글[아이디], 값))
+            if not write and len(나온.samples) < 보여줄_예시_수:
+                나온.samples.append((글[아이디], 값))
         if not write or not 값들:
             return
         try:
@@ -132,6 +137,7 @@ async def run(
             # 저장하지 못한 조각은 비어 있는 채로 남아 다음 실행에서 다시 대상이 된다
             logger.exception("감성 저장 실패 (조각 %d개)", len(값들))
             나온.stats["write_failed"] += len(값들)
+            나온.stats["left_null"] += len(값들)
 
     마지막_id: Optional[str] = None
     남은 = limit

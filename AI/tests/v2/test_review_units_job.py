@@ -244,3 +244,45 @@ def test_감성이_빈_조각의_상품을_순서대로_한_번씩(가짜_DB, mo
         MagicMock(data=[{"product_id": "p2"}]),
     ]
     assert review_sentiment_store.products_with_unclassified() == ["p1", "p2"]
+
+
+# 계획 예시와 실패 종료
+
+@pytest.mark.asyncio
+async def test_다시_적재하는_실행에서는_예시를_모으지_않는다(저장소):
+    저장소["상품별"] = {"p1": [_조각("a", _헤라)]}
+    나온 = await job.run(llm=_가짜_모델({"1": _헤라_답}), apply=True)
+    assert 나온.samples == []
+
+
+@pytest.mark.asyncio
+async def test_계획_예시는_여러_상품을_합쳐_정한_수까지만_모은다(저장소, monkeypatch):
+    monkeypatch.setattr(job, "보여줄_예시_수", 3)
+    저장소["상품별"] = {p: [_조각(f"{p}a", _헤라, 상품=p), _조각(f"{p}b", _헤라, 상품=p)] for p in ("p1", "p2")}
+    나온 = await job.run(llm=_가짜_모델({"1": _헤라_답, "2": _헤라_답}, {"1": _헤라_답, "2": _헤라_답}))
+    assert len(나온.samples) == 3
+    assert 나온.stats["chunks_split"] == 4
+
+
+def _스크립트_실행(monkeypatch, 인자, stats):
+    from collections import Counter
+
+    from scripts import split_review_units as 스크립트
+
+    async def 가짜_run(**_):
+        return job.결과(stats=Counter(stats))
+
+    monkeypatch.setattr(스크립트, "run", 가짜_run)
+    monkeypatch.setattr(sys, "argv", ["스크립트", *인자])
+    스크립트.main()
+
+
+def test_실패한_상품이_있으면_실패로_끝난다(monkeypatch):
+    with pytest.raises(SystemExit) as 끝:
+        _스크립트_실행(monkeypatch, ["--apply"], {"products": 1, "products_failed": 1})
+    assert 끝.value.code == 1
+
+
+def test_모든_상품이_되면_정상으로_끝난다(monkeypatch):
+    _스크립트_실행(monkeypatch, ["--apply"], {"products": 2})
+    _스크립트_실행(monkeypatch, [], {"products": 2})
