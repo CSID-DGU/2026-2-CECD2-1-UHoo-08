@@ -54,6 +54,18 @@ def test_원문의_앞말을_붙인_단위는_받는다():
     assert job.원문에_있나("파운데이션이 오후가 되면 무너져요", 원문)
 
 
+def test_다른_측면의_평가를_앞말에_붙인_단위는_받지_않는다():
+    원문 = "커버력은 좋지만 지속력은 너무 아쉬워요."
+    # "커버력은"과 "너무 아쉬워요"는 각각 원문에 있지만, 아쉽다는 것은 지속력이다
+    assert not job.원문에_있나("커버력은 너무 아쉬워요", 원문)
+    assert job.원문에_있나("지속력은 너무 아쉬워요", 원문)
+
+
+def test_절을_끊고_접속어_하나는_건너뛴다():
+    assert job.절_머리들("밀착력은 좋아요. 그런데, 오후가 되면 무너져요!") == ["밀착력은좋아요", "그런데", "오후가되면무너져요"]
+    assert job.원문에_있나("밀착력은 오후가 되면 무너져요", "밀착력은 좋아요 그런데 오후가 되면 무너져요")
+
+
 @pytest.mark.parametrize("단위", [
     "커버력이 낮아서 아쉽다",              # 바꿔 쓴 글
     "이 쿠션은 오후가 되면 무너져요",      # 원문에 없는 앞말
@@ -234,6 +246,18 @@ def test_넣기가_실패하면_옛_조각을_지우지_않는다(가짜_DB):
     with pytest.raises(RuntimeError):
         review_sentiment_store.replace_chunks(["a"], [{"review_text": "x"}])
     표.delete.assert_not_called()
+
+
+def test_상품의_조각이_한_번에_읽는_수보다_많아도_끝까지_읽는다(가짜_DB, monkeypatch):
+    monkeypatch.setattr(review_sentiment_store, "_한_쪽", 2)
+    조회 = 가짜_DB.table.return_value.select.return_value.eq.return_value.is_.return_value
+    조회.order.return_value.limit.return_value.execute.return_value = MagicMock(data=[{"id": "a"}, {"id": "b"}])
+    조회.gt.return_value.order.return_value.limit.return_value.execute.side_effect = [
+        MagicMock(data=[{"id": "c"}, {"id": "d"}]),
+        MagicMock(data=[{"id": "e"}]),
+    ]
+    assert [r["id"] for r in review_sentiment_store.fetch_unclassified_of_product("p1")] == list("abcde")
+    assert [c.args for c in 조회.gt.call_args_list] == [("id", "b"), ("id", "d")]
 
 
 def test_감성이_빈_조각의_상품을_순서대로_한_번씩(가짜_DB, monkeypatch):

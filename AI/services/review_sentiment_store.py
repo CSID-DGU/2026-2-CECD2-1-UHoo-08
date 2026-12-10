@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 _TABLE = "review_embeddings"
-# 상품 목록을 모을 때 한 번에 읽는 행 수
+# 한 번에 읽는 행 수. DB 응답 상한(supabase/config.toml 의 max_rows)과 같다
 _한_쪽 = 1000
 
 
@@ -62,13 +62,25 @@ def products_with_unclassified() -> list[str]:
 
 
 def fetch_unclassified_of_product(product_id: str) -> list[dict[str, Any]]:
-    """상품 하나의 감성이 비어 있는 조각을 모두 읽는다."""
+    """상품 하나의 감성이 비어 있는 조각을 모두 읽는다.
+
+    DB 는 한 번에 최대 1000행만 돌려준다. 그보다 많은 상품도 끝까지 읽도록, 마지막으로 읽은
+    id 다음부터 다시 읽는다.
+    """
     from db.supabase_client import get_supabase
 
-    return (
-        get_supabase().table(_TABLE).select("id,product_id,review_text,source")
-        .eq("product_id", product_id).is_("sentiment", "null").order("id").execute().data or []
-    )
+    조각들: list[dict[str, Any]] = []
+    while True:
+        조회 = (
+            get_supabase().table(_TABLE).select("id,product_id,review_text,source")
+            .eq("product_id", product_id).is_("sentiment", "null")
+        )
+        if 조각들:
+            조회 = 조회.gt("id", 조각들[-1]["id"])
+        행들 = 조회.order("id").limit(_한_쪽).execute().data or []
+        조각들 += 행들
+        if len(행들) < _한_쪽:
+            return 조각들
 
 
 def replace_chunks(old_ids: list[str], new_rows: list[dict[str, Any]]) -> int:
