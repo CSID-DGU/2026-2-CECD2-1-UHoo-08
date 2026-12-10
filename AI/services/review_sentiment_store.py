@@ -8,6 +8,8 @@ from __future__ import annotations
 from typing import Any, Optional
 
 _TABLE = "review_embeddings"
+# 상품 목록을 모을 때 한 번에 읽는 행 수
+_한_쪽 = 1000
 
 
 def fetch_unclassified(after_id: Optional[str], limit: int, product_id: Optional[str] = None) -> list[dict[str, Any]]:
@@ -39,3 +41,55 @@ def save(sentiments: dict[str, int]) -> int:
         {"ids": 아이디, "vals": [sentiments[i] for i in 아이디]},
     ).execute()
     return int(res.data or 0)
+
+
+def products_with_unclassified() -> list[str]:
+    """감성이 비어 있는 조각이 있는 상품 id 를 순서대로 중복 없이 모은다."""
+    from db.supabase_client import get_supabase
+
+    상품: dict[str, None] = {}
+    시작 = 0
+    while True:
+        행들 = (
+            get_supabase().table(_TABLE).select("product_id").is_("sentiment", "null")
+            .order("product_id").range(시작, 시작 + _한_쪽 - 1).execute().data or []
+        )
+        for 행 in 행들:
+            상품.setdefault(행["product_id"])
+        if len(행들) < _한_쪽:
+            return list(상품)
+        시작 += _한_쪽
+
+
+def fetch_unclassified_of_product(product_id: str) -> list[dict[str, Any]]:
+    """상품 하나의 감성이 비어 있는 조각을 모두 읽는다."""
+    from db.supabase_client import get_supabase
+
+    return (
+        get_supabase().table(_TABLE).select("id,product_id,review_text,source")
+        .eq("product_id", product_id).is_("sentiment", "null").order("id").execute().data or []
+    )
+
+
+def replace_chunks(old_ids: list[str], new_rows: list[dict[str, Any]]) -> int:
+    """옛 조각을 새 행으로 바꾸고, 넣은 행 수를 돌려준다.
+
+    supabase-py 로는 넣기와 지우기를 한 트랜잭션으로 묶을 수 없다. 그래서 새 행을 먼저
+    넣고 옛 조각을 지운다. 넣기가 실패하면 아무것도 바뀌지 않는다. 지우기가 실패하면
+    방금 넣은 행을 지워 처음 상태로 돌리고 오류를 다시 낸다. 옛 조각을 먼저 지우면
+    넣기가 실패했을 때 그 상품의 후기가 사라진다.
+    """
+    if not old_ids or not new_rows:
+        return 0
+    from db.supabase_client import get_supabase
+
+    sb = get_supabase()
+    넣은 = sb.table(_TABLE).insert(new_rows).execute().data or []
+    try:
+        sb.table(_TABLE).delete().in_("id", old_ids).execute()
+    except Exception:
+        넣은_id = [행["id"] for 행 in 넣은 if 행.get("id")]
+        if 넣은_id:
+            sb.table(_TABLE).delete().in_("id", 넣은_id).execute()
+        raise
+    return len(넣은)
