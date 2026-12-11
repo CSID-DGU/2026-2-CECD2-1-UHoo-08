@@ -7,6 +7,8 @@ WRITES: alternatives, conflict_marks, product_meta, replace_target, candidates
     상품 평가   아래와 같다. 찾은 후보를 alternatives 에 쓴다
     홈 루틴     함께 쓰지 않는 게 좋은 조합(AVOID)에 가장 많이 나온 보유 제품을 바꿀 제품으로
                 고르고, 그 제품과 비슷한 상품을 보유 상품을 모두 빼고 찾아 candidates 에 쓴다.
+                바꿀 제품의 종류를 알면 종류가 다른 후보는 뺀다(크림 자리에 밤을 권하지 않는다).
+                종류를 모르는 쪽이 있으면 거르지 않는다.
                 남은 보유 제품과의 충돌은 다음 PreFilter 가 본다(바꿀 제품은 판정에서 빠진다)
 
 바꿀 제품은 AVOID 쌍에 나온 횟수가 많은 것이다. 같으면 별점이 낮은 것(별점이 없으면 3점),
@@ -33,6 +35,7 @@ from contracts.query_spec import Target
 from graph.nodes.prefilter import conflict_pairs
 from graph.state import GraphState
 from rules import prefilter as 규칙
+from rules.product_types import product_types
 from services import product_meta
 
 logger = logging.getLogger(__name__)
@@ -56,6 +59,13 @@ async def _비슷한_상품(기준: str) -> list[dict]:
     from db.vector_search import match_alternatives
 
     return await asyncio.to_thread(match_alternatives, 기준, 찾을_수, [기준])
+
+
+def same_type(바꿀_항목: dict, 후보_메타: dict) -> bool:
+    """대체 후보가 바꿀 제품과 같은 종류인지. 어느 한쪽이라도 종류를 모르면 참이다."""
+    바꿀_종류 = set(product_types(바꿀_항목.get("feature_json"), 바꿀_항목.get("category")))
+    후보_종류 = set(product_types(후보_메타.get("feature_json"), 후보_메타.get("category")))
+    return not 바꿀_종류 or not 후보_종류 or bool(바꿀_종류 & 후보_종류)
 
 
 def pick_replace_target(pairs: list[dict], inventory: list[dict]) -> dict | None:
@@ -113,11 +123,16 @@ async def _루틴(state: GraphState) -> dict:
     메타 = await product_meta.ensure(
         state.get("product_meta") or {}, list(dict.fromkeys(m["product_id"] for m in 찾은)),
     )
+    바꿀_항목 = next((항목 for 항목 in 보유 if 항목.get("product_id") == 바꿀["product_id"]), {})
+    정보_있는 = [m for m in 찾은 if m["product_id"] in 메타]
+    남은 = [m for m in 정보_있는 if same_type(바꿀_항목, 메타[m["product_id"]])]
+    if len(남은) < len(정보_있는):
+        logger.info("alternative: 바꿀 제품과 종류가 다른 대체 후보 %d개를 뺐다.", len(정보_있는) - len(남은))
     return {
         "replace_target": 바꿀,
         "candidates": [
             {"product_id": m["product_id"], "source": "replace", "similarity": m.get("similarity")}
-            for m in 찾은 if m["product_id"] in 메타
+            for m in 남은
         ],
         "product_meta": 메타,
     }

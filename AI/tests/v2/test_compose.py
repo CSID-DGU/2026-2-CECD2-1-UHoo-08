@@ -288,12 +288,34 @@ async def test_점검_결과는_고치지_않고_그대로_싣는다():
 async def test_대체_제안은_상위_3개에_괜찮음과_시간대_안내를_배지로_단다():
     대체 = (await 노드.compose(_루틴_상태()))["result"]["replacement"]
     assert 대체["replaceTarget"] == {"userProductId": "u2", "name": "비타민C 세럼"}
-    assert 대체["message"] == "별점이 낮은 쪽을 바꾸는 걸 먼저 권해요"
+    assert 대체["message"] == "별점이 낮은 쪽을 바꾸는 걸 먼저 권해요. 대신 쓸 만한 제품을 골랐어요"
     assert [(i["productId"], i["totalScore"], i["badge"]) for i in 대체["items"]] == [
         ("p0", 90, "쓰시는 제품 2개와 모두 괜찮아요"),
         ("p1", 89, "레티놀 앰플과는 저녁에 나눠 쓰세요"),
         ("p2", 88, "쓰시는 제품 2개와 모두 괜찮아요"),
     ]
+
+
+@pytest.mark.asyncio
+async def test_대체_후보가_없으면_빈_목록과_찾지_못했다는_안내를_낸다():
+    결과 = (await 노드.compose(_루틴_상태(scored=[])))["result"]
+    RecommendationResult.model_validate(결과)
+    대체 = 결과["replacement"]
+    assert 대체["items"] == []
+    assert 대체["message"] == "별점이 낮은 쪽을 바꾸는 걸 먼저 권해요. 바꿀 만한 제품은 아직 찾지 못했어요"
+    assert 대체["replaceTarget"]["userProductId"] == "u2"
+
+
+def test_대체_안내는_바꿀_이유_뒤에_후보를_골랐는지_붙인다():
+    assert 노드.replacement_message("이 제품을 바꾸는 걸 권해요", True) == \
+        "이 제품을 바꾸는 걸 권해요. 대신 쓸 만한 제품을 골랐어요"
+    assert 노드.replacement_message(None, True) == "대신 쓸 만한 제품을 골랐어요"
+    assert 노드.replacement_message("", False) == "바꿀 만한 제품은 아직 찾지 못했어요"
+    # 효과를 단정하는 말은 쓰지 않는다
+    from rules.guard_rules import has_forbidden
+    for 있음 in (True, False):
+        문장 = 노드.replacement_message(None, 있음)
+        assert not has_forbidden(문장) and "시너지" not in 문장
 
 
 @pytest.mark.asyncio

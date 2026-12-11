@@ -94,3 +94,36 @@ async def test_바꿀_제품의_상품을_모르면_후보_없이_넘긴다(대�
     assert 나옴["replace_target"]["name"] == "이름x1"
     assert 나옴["candidates"] == [] and 기록["검색"] == []
     assert "상품 id 를 보유 제품에서 찾지 못했다" in caplog.text
+
+
+def _종류(종류, category="skincare"):
+    return {"category": category, "feature_json": {"product_type": 종류} if 종류 else {}}
+
+
+@pytest.mark.asyncio
+async def test_바꿀_제품과_종류가_다른_후보는_뺀다(대역, monkeypatch):
+    대역(찾은=("n1", "n2", "n3", "n4"))
+    종류들 = {"n1": "크림", "n2": "밤", "n3": None, "n4": "수분크림"}
+
+    async def ensure(있던, ids):
+        return {**있던, **{pid: {"name": pid, **_종류(종류들[pid])} for pid in ids}}
+
+    monkeypatch.setattr(노드.product_meta, "ensure", ensure)
+    보유 = [{**_보유("u1", "p1"), **_종류("크림")}, {**_보유("u2", "p2"), **_종류("폼클렌저")}]
+    나옴 = await 노드.alternative(_루틴_상태([_쌍("u1", "u2"), _쌍("u1", "u2")], inventory=보유))
+
+    # 밤은 빼고, 종류를 모르는 후보는 남기고, 수분크림은 같은 크림으로 본다
+    assert 나옴["replace_target"]["user_product_id"] == "u1"
+    assert [c["product_id"] for c in 나옴["candidates"]] == ["n1", "n3", "n4"]
+
+
+@pytest.mark.parametrize("바꿀, 후보, 같음", [
+    (_종류("크림"), _종류("크림"), True),
+    (_종류("크림"), _종류("밤"), False),
+    (_종류("크림"), _종류(None), True),
+    (_종류(None), _종류("밤"), True),
+    ({}, {}, True),
+    (_종류(["크림", "밤"]), _종류("밤"), True),
+])
+def test_종류를_모르는_쪽이_있으면_같은_종류로_본다(바꿀, 후보, 같음):
+    assert 노드.same_type(바꿀, 후보) is 같음

@@ -75,7 +75,7 @@ async def test_홈_루틴_경로가_끝까지_돌아_바꿀_제품과_대체_후
     assert 루틴_바깥["대체"] == ("o1", 20, ["o1", "p4"])
     대체 = 결과["replacement"]
     assert 대체["replaceTarget"] == {"userProductId": "u1", "name": "네오 쿠션 21N"}
-    assert 대체["message"] == "별점이 낮은 쪽을 바꾸는 걸 먼저 권해요"
+    assert 대체["message"] == "별점이 낮은 쪽을 바꾸는 걸 먼저 권해요. 대신 쓸 만한 제품을 골랐어요"
     ids = [i["productId"] for i in 대체["items"]]
     assert sorted(ids) == ["p1", "p2", "p3"]
     assert all(i["badge"] == "쓰시는 제품 1개와 모두 괜찮아요" for i in 대체["items"])
