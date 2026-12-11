@@ -251,6 +251,23 @@ _영문_키: dict[str, str] = {
 _한글_키: dict[str, str] = {
     _다듬기(이름): 브랜드 for 브랜드, 이름들 in BRANDS.items() for 이름 in 이름들
 }
+
+
+def _나눈_표기(표기: str) -> set[tuple[str, ...]]:
+    """정식 표기를 띄어 쓴 자리, 기호 자리에서 나눈 낱말들. "DR.G" 는 ("dr", "g"),
+    "I'M FROM" 은 ("im", "from") 과 ("i", "m", "from")."""
+    나눔들 = (표기.split(), re.split(r"[^0-9A-Za-z가-힣]+", 표기))
+    return {tuple(_다듬기(낱말) for 낱말 in 나눔 if _다듬기(낱말)) for 나눔 in 나눔들}
+
+
+# 여러 낱말로 쓴 영문 이름. 띄어 쓴 자리가 정식 표기의 띄어쓰기나 기호 자리와 같아야 찾는다.
+# "I love" 를 한 낱말 이름 "ILOVE" 로 붙여 읽지 않게 하려는 것이다
+_영문_낱말_키: dict[tuple[str, ...], str] = {
+    낱말들: 브랜드
+    for 표기, 브랜드 in [*((b, b) for b in BRANDS), *_다른_표기.items()]
+    for 낱말들 in _나눈_표기(표기)
+    if len(낱말들) > 1
+}
 # 긴 이름부터 본다. "바이오힐보" 를 "바이오힐" 보다 먼저 맞춘다
 _한글_긴_순 = sorted(_한글_키, key=len, reverse=True)
 
@@ -273,13 +290,19 @@ def label(brand: str) -> str:
 
 
 def _영문에서(낱말들: list[str]) -> str | None:
-    """이어진 낱말 한 개에서 네 개까지를 붙여 영문 이름 전체와 같은지 본다. "TOO COOL FOR SCHOOL" 이 네 낱말이다."""
-    for 길이 in (4, 3, 2, 1):
+    """이어진 낱말이 영문 이름과 같은지 본다.
+
+    여러 낱말은 정식 표기의 띄어쓰기나 기호 자리에서 띄어 쓴 것만 본다("too cool for school",
+    "dr g"). 낱말을
+    아무렇게나 붙여 보면 "I love" 가 "ILOVE" 가 된다. 한 낱말은 붙여 쓴 이름과 견준다
+    ("toocoolforschool", "DR.G").
+    """
+    for 길이 in (4, 3, 2):
         for 시작 in range(len(낱말들) - 길이 + 1):
-            브랜드 = _영문_키.get("".join(낱말들[시작:시작 + 길이]))
+            브랜드 = _영문_낱말_키.get(tuple(낱말들[시작:시작 + 길이]))
             if 브랜드:
                 return 브랜드
-    return None
+    return next((_영문_키[낱말] for 낱말 in 낱말들 if 낱말 in _영문_키), None)
 
 
 # 이름 뒤에 붙을 수 있는 조사. "맥에서", "퓌의"
