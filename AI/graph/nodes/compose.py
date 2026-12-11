@@ -99,6 +99,9 @@ _홈_루틴 = "HOME_ROUTINE"
 # 홈 루틴 카드에 싣는 대체 후보 수
 대체_제안_수 = 3
 모두_괜찮음_문구 = "쓰시는 제품 {n}개와 모두 괜찮아요"
+# 바꿀 이유 뒤에 붙이는 말. 함께 쓰면 좋다는 근거 규칙이 없어 효과를 말하지 않는다
+후보_있음_문구 = "대신 쓸 만한 제품을 골랐어요"
+후보_없음_문구 = "바꿀 만한 제품은 아직 찾지 못했어요"
 # 홈 카드에서만 채우는 칸. 비어 있으면 싣지 않는다. 검색 결과에 홈 칸이 null 로
 # 실려 있으면 BE 의 예시 결과와 모양이 달라진다.
 _홈_칸 = frozenset({
@@ -546,9 +549,15 @@ def _대체_제안(state: GraphState, 점검한: list[str]) -> Replacement | Non
             break
     return Replacement(
         replace_target=UserProductRef(user_product_id=바꿀["user_product_id"], name=바꿀.get("name") or ""),
-        message=바꿀.get("reason"),
+        message=replacement_message(바꿀.get("reason"), bool(후보들)),
         items=후보들,
     )
+
+
+def replacement_message(이유: str | None, 후보_있음: bool) -> str:
+    """바꿀 이유 뒤에 후보를 골랐는지 붙인 안내. 이유가 없으면 붙이는 말만 쓴다."""
+    뒤 = 후보_있음_문구 if 후보_있음 else 후보_없음_문구
+    return f"{이유}. {뒤}" if 이유 else 뒤
 
 
 def _홈_루틴_결과(state: GraphState, 요약: QuerySummary) -> RecommendationResult:
