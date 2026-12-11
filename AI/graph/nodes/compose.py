@@ -44,7 +44,7 @@ import importlib
 import logging
 from typing import Any
 
-from contracts.query_spec import QuerySpec, RequestType
+from contracts.query_spec import QuerySpec, RequestType, Target
 from contracts.result import (
     Badge,
     BadgeType,
@@ -67,7 +67,7 @@ from graph.state import GraphState
 from rules import brand_names
 from rules.condition_labels import summarize
 from rules.env_match import meets
-from rules.guard_rules import fallback_reason
+from rules.guard_rules import fallback_reason, fallback_summary, valid_summary
 from rules.prefilter import 보유_문구, 시간대_나눔, 함께_쓰지_않음
 
 logger = logging.getLogger(__name__)
@@ -142,6 +142,16 @@ def rule_reason(점수표: dict) -> str | None:
     return fallback_reason(점수표.get("breakdown") or [])
 
 
+def card_summary(spec: QuerySpec, breakdown: list[dict], llm_요약: str | None = None) -> str | None:
+    """카드의 한 줄 요약. LLM 이 쓴 것이 없으면 규칙 요약이다.
+
+    인기 기준은 점수 대신 평점을 보여 주는 화면이라 점수 항목으로 만든 요약을 싣지 않는다.
+    """
+    if spec.target is Target.POPULAR:
+        return None
+    return llm_요약 or fallback_summary(breakdown)
+
+
 def _이유_입력(s: dict, 메타: dict, 배지: list[Badge]) -> dict:
     항목들 = sorted(s.get("breakdown") or [], key=lambda 항목: 항목["score"], reverse=True)[:2]
     return {
@@ -181,8 +191,18 @@ async def ask_reasons(조건: list[str], 카드들: list[dict]) -> Any:
     )
 
 
+def answer_reason(값: Any) -> Any:
+    """카드 하나의 답에서 이유 문장. 답은 {"reason", "summary"} 이고, 옛 모양은 이유 문장 하나다.
+
+    요약과 함께 받으면 모델이 이유 문장에도 **…** 를 붙이곤 한다. 이유 문장은 굵게 그리지 않아
+    별표가 그대로 보이므로 떼고 읽는다.
+    """
+    문장 = 값.get("reason") if isinstance(값, dict) else 값
+    return 문장.replace("**", "").strip() if isinstance(문장, str) else 문장
+
+
 def valid_reasons(원본: Any, 카드들: list[dict]) -> dict[str, str]:
-    """LLM 의 답에서 카드에 그대로 쓸 수 있는 문장만 고른다.
+    """LLM 의 답에서 카드에 그대로 쓸 수 있는 이유 문장만 고른다.
 
     답이 JSON 객체가 아니면 하나도 고르지 않는다. 문장이 아니거나, 비었거나, 너무 긴 것은 뺀다.
     """
@@ -192,37 +212,51 @@ def valid_reasons(원본: Any, 카드들: list[dict]) -> dict[str, str]:
         return {}
     이유: dict[str, str] = {}
     for 카드 in 카드들:
-        문장 = 원본.get(카드["product_id"])
-        if isinstance(문장, str) and 0 < len(문장.strip()) <= 이유_최대_글자:
-            이유[카드["product_id"]] = 문장.strip()
+        문장 = answer_reason(원본.get(카드["product_id"]))
+        if isinstance(문장, str) and 0 < len(문장) <= 이유_최대_글자:
+            이유[카드["product_id"]] = 문장
     return 이유
+
+
+def valid_summaries(원본: Any, 카드들: list[dict]) -> dict[str, str]:
+    """LLM 의 답에서 형식 검사를 통과한 한 줄 요약만 고른다. 옛 모양의 답에는 요약이 없다."""
+    if not isinstance(원본, dict):
+        return {}
+    요약: dict[str, str] = {}
+    for 카드 in 카드들:
+        값 = 원본.get(카드["product_id"])
+        문장 = 값.get("summary") if isinstance(값, dict) else None
+        if valid_summary(문장):
+            요약[카드["product_id"]] = 문장.strip()
+    return 요약
 
 
 async def _llm_이유(
     조건: list[str], 상위: list[dict], 메타: dict, 배지: dict[str, list[Badge]],
-) -> dict[str, str]:
-    """카드마다 LLM 이 쓴 이유 문장. 검증을 통과한 것만 돌려준다.
+) -> tuple[dict[str, str], dict[str, str]]:
+    """카드마다 LLM 이 쓴 (이유 문장, 한 줄 요약). 검증을 통과한 것만 돌려준다.
 
-    JSON 이 아니거나, 문장이 아니거나, 너무 길거나, 호출이 실패하면 그 카드는 빠진다.
+    JSON 이 아니거나, 문장이 아니거나, 형식이 틀리거나, 호출이 실패하면 그 카드는 빠진다.
     빠진 카드는 부른 쪽이 규칙 문장으로 채운다.
     """
     카드들 = reason_cards(상위, 메타, 배지)
     if not 카드들:
-        return {}
+        return {}, {}
     try:
         원본 = await ask_reasons(조건, 카드들)
     except Exception:
         logger.warning("compose: 이유 문장 LLM 호출 실패. 규칙 문장으로 채운다.", exc_info=True)
-        return {}
+        return {}, {}
     if not isinstance(원본, dict):
         logger.warning("compose: 이유 문장 LLM 응답이 JSON 객체가 아니다. 규칙 문장으로 채운다.")
-        return {}
+        return {}, {}
 
     이유 = valid_reasons(원본, 카드들)
-    if len(이유) < len(카드들):
-        logger.info("compose: 이유 문장 %d개 중 %d개를 규칙 문장으로 채운다.",
-                    len(카드들), len(카드들) - len(이유))
-    return 이유
+    요약 = valid_summaries(원본, 카드들)
+    if len(이유) < len(카드들) or len(요약) < len(카드들):
+        logger.info("compose: 카드 %d개 중 이유 %d개, 요약 %d개를 규칙 문장으로 채운다.",
+                    len(카드들), len(카드들) - len(이유), len(카드들) - len(요약))
+    return 이유, 요약
 
 
 async def _요즘_언급(상품_ids: list[str]) -> set[str]:
@@ -384,13 +418,14 @@ async def _결과_카드(
 
     배지 = await _배지들(state, spec, 상위, 메타, 실린_기능)
     # 배지 문구를 이유 문장의 재료로 쓰므로 배지를 먼저 단다
-    이유 = await _llm_이유(조건, 상위, 메타, 배지)
+    이유, 요약 = await _llm_이유(조건, 상위, 메타, 배지)
     return [
         _카드(
             s["product_id"], 메타[s["product_id"]], s["total"],
             breakdown=s.get("breakdown") or [],
             badges=배지.get(s["product_id"], []),
             reason=이유.get(s["product_id"]) or rule_reason(s),
+            summary=card_summary(spec, s.get("breakdown") or [], 요약.get(s["product_id"])),
         )
         for s in 상위
     ]
@@ -428,7 +463,7 @@ async def _기준_카드(state: GraphState, spec: QuerySpec, 조건: list[str]) 
     ]
 
 
-def _대체_카드(state: GraphState) -> list[ResultItem]:
+def _대체_카드(state: GraphState, spec: QuerySpec) -> list[ResultItem]:
     """대체 후보 카드. 시간대를 나눠 쓸 보유 제품이 있으면 배지를 단다."""
     메타 = state.get("product_meta") or {}
     충돌 = state.get("conflict_marks") or {}
@@ -442,7 +477,9 @@ def _대체_카드(state: GraphState) -> list[ResultItem]:
             Badge(type=BadgeType.CONFLICT_SEPARATE, text=표시["advice"])
             for 표시 in 충돌.get(pid) or [] if 표시.get("advice")
         ][:1]
-        카드들.append(_카드(pid, 메타[pid], a["total"], breakdown=a.get("breakdown") or [], badges=배지))
+        점수들 = a.get("breakdown") or []
+        카드들.append(_카드(pid, 메타[pid], a["total"], breakdown=점수들, badges=배지,
+                           summary=card_summary(spec, 점수들)))
     return 카드들
 
 
@@ -580,7 +617,7 @@ async def compose(state: GraphState) -> dict:
         결과 = RecommendationResult(
             job_id=state["job_id"], scenario=시나리오, query=요약,
             items=await _기준_카드(state, spec, 요약.conditions),
-            alternatives=_대체_카드(state),
+            alternatives=_대체_카드(state, spec),
             similar_user_products=_비슷한_사람들(state),
             excluded=_제외(state),
         )

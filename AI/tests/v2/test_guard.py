@@ -116,3 +116,31 @@ async def test_계약을_어긴_결과는_막는다(망가뜨리기):
     망가뜨리기(결과)
     with pytest.raises(ValidationError):
         await guard({"result": 결과})
+
+
+@pytest.mark.asyncio
+async def test_금지_표현이_든_요약은_규칙_요약으로_바꾼다():
+    원본 = _결과(
+        items=[_카드("p1", "가볍게 잘 맞아요", summary="**아토피**에 **좋아요**"),
+               _카드("p2", "가볍게 잘 맞아요", summary="**촉촉**한 쿠션이에요")],
+        alternatives=[_카드("a1", "가볍게 잘 맞아요", summary="**효과 보장**되는 크림이에요")],
+    )
+    나옴 = (await guard({"result": 원본}))["result"]
+
+    assert 나옴["items"][0]["summary"] == "**후기 일치**가 높아요"
+    assert 나옴["items"][1]["summary"] == "**촉촉**한 쿠션이에요"
+    assert 나옴["alternatives"][0]["summary"] == "**후기 일치**가 높아요"
+
+
+@pytest.mark.asyncio
+async def test_별표가_낱말을_끊어도_금지_표현을_찾는다():
+    원본 = _결과(items=[_카드("p1", "가볍게 잘 맞아요", summary="**완**치에 가까운 진정이에요")])
+    나옴 = (await guard({"result": 원본}))["result"]
+    assert 나옴["items"][0]["summary"] == "**후기 일치**가 높아요"
+
+
+@pytest.mark.asyncio
+async def test_요약이_없는_카드는_그대로_둔다():
+    원본 = _결과(items=[_카드("p1", "가볍게 잘 맞아요", summary=None)])
+    나옴 = (await guard({"result": 원본}))["result"]
+    assert 나옴["items"][0]["summary"] is None

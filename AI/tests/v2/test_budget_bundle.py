@@ -126,6 +126,8 @@ async def test_bundle_노드는_계약대로_세트와_교체_후보를_낸다()
         assert 세트.description
     설명 = {b["label"]: b["description"] for b in 나옴["bundles"]}
     assert 설명["균형형"] == "세 단계 점수가 고르게 높아요"
+    # 점수 항목이 없는 후보라 규칙 요약도 비어 있다
+    assert {i["summary"] for b in 나옴["bundles"] for i in b["items"]} == {None}
     # 교체 후보는 BE 가 읽는 camelCase 모양이다
     [토너, *_] = 나옴["bundle_slots"]
     BundleSlot.model_validate(토너)
@@ -160,3 +162,28 @@ def test_칸이_없는_후보는_전처럼_유사도_상위로_자른다():
     후보 = [{"product_id": f"p{i}", "similarity": i / 100} for i in range(50)]
     고른 = 채점_대상(후보)
     assert len(고른) == 채점_상한 and 고른[0]["product_id"] == "p49"
+
+
+@pytest.mark.asyncio
+async def test_세트_카드는_점수_항목으로_만든_규칙_요약을_단다():
+    점수들 = [{"key": "personalization", "label": "내 피부 적합", "score": 90.0, "weight": 0.5},
+            {"key": "price_value", "label": "가격 대비 가치", "score": 80.0, "weight": 0.5}]
+    계획 = split(100000, 단계)
+    후보, 점수, 메타 = [], [], {}
+    for 칸 in 칸들:
+        for o in 칸["options"]:
+            후보.append({"product_id": o["product_id"], "slot_key": 칸["slot_key"]})
+            점수.append({"product_id": o["product_id"], "total": o["score"], "breakdown": 점수들})
+            메타[o["product_id"]] = {"name": "상품", "brand": "B", "price": o["price"]}
+    상태 = {"budget_plan": 계획, "candidates": 후보, "scored": 점수, "product_meta": 메타,
+          "query_spec": {"budget": {"total": 100000}}}
+    나옴 = await 세트_노드.bundle(상태)
+    for b in 나옴["bundles"]:
+        세트 = BundleOption.model_validate(b)
+        assert {i.summary for i in 세트.items} == {"**내 피부 적합**과 **가격 대비 가치**가 높아요"}
+
+
+    인기_상태 = {**상태, "query_spec": {"budget": {"total": 100000}, "target": "POPULAR"}}
+    나옴 = await 세트_노드.bundle(인기_상태)
+    # 인기 기준은 평점을 보여 주는 화면이라 점수 항목 요약을 싣지 않는다
+    assert {i["summary"] for b in 나옴["bundles"] for i in b["items"]} == {None}

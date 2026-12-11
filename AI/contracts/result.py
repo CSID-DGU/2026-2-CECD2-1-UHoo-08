@@ -71,6 +71,8 @@ class ResultItem(CamelModel):
 
     badges: list[Badge] = Field(default_factory=list)
     reason: str | None = None
+    # 핵심 키워드를 **…** 로 감싼 한 줄 요약. 점수 분해 옆에 보인다. 인기 기준이면 None 이다
+    summary: str | None = None
 
     # 조건 수정 결과에서만 채운다. 평소에는 None 이다.
     change: RankChange | None = None
