@@ -62,6 +62,24 @@ class RoutineCheckBuilderTest {
     }
 
     @Test
+    void 대체_후보가_없어도_바꿀_제품과_안내는_내리고_후보는_빈_목록이다() throws Exception {
+        ObjectNode result;
+        try (InputStream in = RoutineCheckBuilderTest.class.getResourceAsStream("/ai-results/HOME_ROUTINE_NO_CANDIDATE.json")) {
+            result = (ObjectNode) MAPPER.readTree(in);
+        }
+        Set<UUID> using = Set.of(UUID.fromString("bbbbbbbb-0000-0000-0000-000000000001"),
+                UUID.fromString("bbbbbbbb-0000-0000-0000-000000000002"));
+
+        RoutineCheckResponse response = RoutineCheckBuilder.build(result, using);
+
+        assertThat(response.isChecked()).isTrue();
+        assertThat(response.getCounts().getAvoid()).isEqualTo(1);
+        assertThat(response.getReplacement().getReplaceTarget().getName()).isEqualTo("레이저 리쥬버네이션 크림");
+        assertThat(response.getReplacement().getMessage()).endsWith("바꿀 만한 제품은 아직 찾지 못했어요");
+        assertThat(response.getReplacement().getItems()).isNotNull().isEmpty();
+    }
+
+    @Test
     void 점검_뒤에_다_쓰거나_지운_제품이_쌍에_있으면_지난_결과로_보고_점검_전이다() throws Exception {
         Set<UUID> afterFinishing = SAMPLE_USING_IDS.stream()
                 .filter(id -> !id.equals(sampleId(3))).collect(Collectors.toSet());
