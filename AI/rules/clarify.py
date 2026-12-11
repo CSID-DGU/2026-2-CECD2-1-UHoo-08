@@ -60,10 +60,12 @@ def names_a_product(기준_제품: str | None) -> bool:
 def is_underspecified(spec: QuerySpec) -> bool:
     """찾을 단서가 하나도 없는가.
 
-    카테고리, 특징, 조건, 예산, 기준 제품이 모두 비었으면 무엇을 추천할지 정할 수 없다.
+    카테고리, 브랜드, 특징, 조건, 예산, 기준 제품이 모두 비었으면 무엇을 추천할지 정할 수 없다.
+    "라네즈 제품 추천해줘"처럼 브랜드만 말했으면 그 브랜드 안에서 찾는다.
     """
     return not any((
         spec.category,
+        spec.brand,
         spec.features,
         spec.conditions,
         spec.budget.max is not None,

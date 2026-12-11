@@ -19,6 +19,7 @@ def test_단서가_하나도_없으면_막연한_질문이다():
 
 @pytest.mark.parametrize("채운", [
     {"category": "base"},
+    {"brand": "라네즈"},
     {"features": {"finish": "매트"}},
     {"conditions": ["여름"]},
     {"budget": Budget(max=30000)},
@@ -27,6 +28,10 @@ def test_단서가_하나도_없으면_막연한_질문이다():
 ])
 def test_단서가_하나라도_있으면_막연한_질문이_아니다(채운):
     assert not is_underspecified(_스펙(**채운))
+
+
+def test_브랜드만_말한_검색은_되묻지_않는다():
+    assert not needs_clarification(_스펙(brand="라네즈"))
 
 
 @pytest.mark.parametrize("말, 알려_주나", [
