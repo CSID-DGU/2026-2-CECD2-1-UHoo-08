@@ -11,7 +11,8 @@
       "totalScore": 64,
       "breakdown": [{"key": "personalization", "label": "내 피부 적합", "score": 60.0, "weight": 0.5}],
       "badges": [],
-      "reason": "건성 피부에는 조금 건조할 수 있어요"
+      "reason": "건성 피부에는 조금 건조할 수 있어요",
+      "summary": "**건성 피부**에는 조금 **건조**할 수 있어요"
     }
   ],
   "alternatives": [

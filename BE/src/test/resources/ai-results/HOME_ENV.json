@@ -11,7 +11,8 @@
       "totalScore": 88,
       "breakdown": [{"key": "env_fit", "label": "환경 적합", "score": 95.0, "weight": 0.3}],
       "badges": [{"type": "ENV", "text": "요즘 자외선이 강해요"}],
-      "reason": "이번 주 자외선 지수가 높았어요"
+      "reason": "이번 주 자외선 지수가 높았어요",
+      "summary": "**자외선**이 강한 요즘에 잘 맞는 선크림이에요"
     }
   ],
   "alternatives": [],

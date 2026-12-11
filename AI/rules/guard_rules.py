@@ -43,3 +43,61 @@ def fallback_reason(breakdown: list[dict[str, Any]]) -> str | None:
         return None
     이름들 = ", ".join(SCORE_LABELS.get(항목["key"], 항목["label"]) for 항목 in 항목들)
     return f"{이름들} 점수가 높아요"
+
+
+# 한 줄 요약의 모양. FE 가 **…** 를 굵게 그린다
+요약_최대_글자 = 50
+강조_최대_개수 = 3
+강조_최대_글자 = 12
+# 굵게 말고 다른 마크다운으로 읽힐 수 있는 글자
+_다른_표기 = re.compile(r"[*_`#\[\]~>|\n]")
+
+
+def _받침(글: str) -> bool:
+    """마지막 글자에 받침이 있는지. 한글이 아니면 없다고 본다."""
+    끝 = 글.strip()[-1:] if 글.strip() else ""
+    return bool(끝) and "가" <= 끝 <= "힣" and (ord(끝) - 0xAC00) % 28 != 0
+
+
+def fallback_summary(breakdown: list[dict[str, Any]]) -> str | None:
+    """가중치와 점수를 곱한 값이 큰 두 항목을 굵게 쓴 요약. 항목이 없으면 None.
+
+    "**내 피부 적합**과 **후기 일치**가 높아요". 조사는 받침에 맞춰 고른다.
+    """
+    항목들 = sorted(
+        (항목 for 항목 in breakdown or []
+         if 항목.get("score") is not None and (항목.get("weight") or 0) > 0),
+        key=lambda 항목: 항목["score"] * 항목["weight"], reverse=True,
+    )[:2]
+    if not 항목들:
+        return None
+    이름들 = [SCORE_LABELS.get(항목["key"], 항목.get("label") or 항목["key"]) for 항목 in 항목들]
+    끝 = 이름들[-1]
+    끝_조사 = "이" if _받침(끝) else "가"
+    if len(이름들) == 1:
+        return f"**{끝}**{끝_조사} 높아요"
+    앞 = 이름들[0]
+    return f"**{앞}**{'과' if _받침(앞) else '와'} **{끝}**{끝_조사} 높아요"
+
+
+def valid_summary(문장: Any) -> bool:
+    """FE 가 그대로 그릴 수 있는 요약인지.
+
+    별표 두 개가 짝을 이루고, 강조가 1~3개이고, 빈 강조가 없고, 강조 하나가 12자 이내이고,
+    별표를 뺀 길이가 50자 이내이고, 굵게 말고 다른 마크다운이 없어야 한다.
+    """
+    if not isinstance(문장, str) or not 문장.strip():
+        return False
+    조각들 = 문장.split("**")
+    # 짝이 맞으면 조각 수가 홀수다. 홀수 번째 조각이 강조다
+    if len(조각들) % 2 == 0:
+        return False
+    강조들 = 조각들[1::2]
+    if not 1 <= len(강조들) <= 강조_최대_개수:
+        return False
+    if any(not 강조.strip() or len(강조) > 강조_최대_글자 for 강조 in 강조들):
+        return False
+    별표_뺀 = "".join(조각들)
+    if len(별표_뺀) > 요약_최대_글자:
+        return False
+    return not _다른_표기.search(별표_뺀)
