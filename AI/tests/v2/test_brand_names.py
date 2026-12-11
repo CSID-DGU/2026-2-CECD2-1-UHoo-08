@@ -63,3 +63,24 @@ def test_화면에는_한글_이름을_보인다():
 def test_한글_이름은_한_브랜드만_가리킨다():
     이름들 = [이름 for 이름들 in 브랜드.BRANDS.values() for 이름 in 이름들]
     assert len(이름들) == len(set(이름들))
+
+
+@pytest.mark.parametrize("질의, 기대", [
+    ("투쿨포스쿨 쉐이딩 추천", "TOO COOL FOR SCHOOL"),
+    ("비플레인 선크림", "BEPLAIN"),
+    ("데이지크 섀도우 팔레트", "DASIQUE"),
+    ("미장센 헤어 세럼", "MISE EN SCENE"),
+    ("메이블린뉴욕 마스카라", "MAYBELLINE NEW YORK"),
+    ("I'm from 토너", "I'M FROM"),
+])
+def test_상품_마스터에_있던_브랜드를_한글과_영문으로_찾는다(질의, 기대):
+    assert 브랜드.find(질의) == 기대
+
+
+def test_네_낱말로_된_영문_이름도_찾는다():
+    assert 브랜드.find("too cool for school 쉐이딩") == "TOO COOL FOR SCHOOL"
+
+
+def test_브랜드_칸이_한글인_브랜드도_찾는다():
+    assert 브랜드.find("포트레 스킨 틴트") == "포트레"
+    assert 브랜드.same("포트레", "포트레")
