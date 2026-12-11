@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 
+from contracts.query_spec import Target
 from contracts.result import BundleSlot, BundleSlotCandidate
 from graph.state import GraphState
 from rules.bundle_pick import pick
@@ -57,7 +58,7 @@ def slot_options(state: GraphState) -> list[dict]:
     return 칸들
 
 
-def _카드(칸: dict, 옵션: dict, 점수: dict, 메타: dict) -> dict:
+def _카드(칸: dict, 옵션: dict, 점수: dict, 메타: dict, 인기: bool) -> dict:
     m = 메타.get(옵션["product_id"]) or {}
     점수들 = (점수.get(옵션["product_id"]) or {}).get("breakdown") or []
     return {
@@ -68,8 +69,9 @@ def _카드(칸: dict, 옵션: dict, 점수: dict, 메타: dict) -> dict:
         "price": 옵션["price"],
         "total_score": 옵션["score"],
         "breakdown": 점수들,
-        # 세트 카드에는 LLM 이유 문장을 쓰지 않는다. 요약도 점수 항목으로 만든 규칙 요약이다
-        "summary": fallback_summary(점수들),
+        # 세트 카드에는 LLM 이유 문장을 쓰지 않는다. 요약도 점수 항목으로 만든 규칙 요약이다.
+        # 인기 기준은 점수 대신 평점을 보여 주는 화면이라 요약을 싣지 않는다
+        "summary": None if 인기 else fallback_summary(점수들),
         "slot_key": 칸["slot_key"],
         "slot_label": 칸["label"],
     }
@@ -96,13 +98,14 @@ async def bundle(state: GraphState) -> dict:
 
     점수 = {s["product_id"]: s for s in state.get("scored") or []}
     메타 = state.get("product_meta") or {}
+    인기 = (state.get("query_spec") or {}).get("target") == Target.POPULAR.value
     세트들 = [
         {
             "label": b["label"],
             "description": describe(b["label"], len(b["picks"])),
             "total_price": b["total_price"],
             "over_budget_reason": b["over_budget_reason"],
-            "items": [_카드(칸, 옵션, 점수, 메타) for 칸, 옵션 in b["picks"]],
+            "items": [_카드(칸, 옵션, 점수, 메타, 인기) for 칸, 옵션 in b["picks"]],
         }
         for b in 고른
     ]

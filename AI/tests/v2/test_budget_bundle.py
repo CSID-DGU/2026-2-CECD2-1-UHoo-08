@@ -181,3 +181,9 @@ async def test_세트_카드는_점수_항목으로_만든_규칙_요약을_단�
     for b in 나옴["bundles"]:
         세트 = BundleOption.model_validate(b)
         assert {i.summary for i in 세트.items} == {"**내 피부 적합**과 **가격 대비 가치**가 높아요"}
+
+
+    인기_상태 = {**상태, "query_spec": {"budget": {"total": 100000}, "target": "POPULAR"}}
+    나옴 = await 세트_노드.bundle(인기_상태)
+    # 인기 기준은 평점을 보여 주는 화면이라 점수 항목 요약을 싣지 않는다
+    assert {i["summary"] for b in 나옴["bundles"] for i in b["items"]} == {None}
