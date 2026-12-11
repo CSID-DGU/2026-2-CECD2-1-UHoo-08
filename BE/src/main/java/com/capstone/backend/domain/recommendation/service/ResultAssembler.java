@@ -116,7 +116,9 @@ public class ResultAssembler {
                 badges,
                 node.path("reason").asText(null),
                 node.path("change").asText(null),
-                intOrNull(node.path("rankDelta")));
+                intOrNull(node.path("rankDelta")),
+                // 인기 기준은 점수 분해를 보여 주지 않으므로 요약도 싣지 않는다
+                popular ? null : node.path("summary").asText(null));
     }
 
     static Excluded excluded(JsonNode array) {

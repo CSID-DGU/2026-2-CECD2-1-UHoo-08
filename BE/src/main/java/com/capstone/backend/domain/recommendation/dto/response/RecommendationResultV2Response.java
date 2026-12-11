@@ -77,6 +77,8 @@ public class RecommendationResultV2Response implements RecommendationResultBody 
         private String change;
         /** 순위 변화. 올라가면 양수 */
         private Integer rankDelta;
+        /** 핵심 키워드를 **…** 로 감싼 한 줄 요약. 점수 분해 옆에 둔다. 인기 기준이거나 요약 전 결과면 null */
+        private String summary;
     }
 
     @Getter
