@@ -23,6 +23,7 @@
       "imageUrl": "https://img/glow-cushion",
       "price": 32000,
       "totalScore": 81,
+      "summary": "**내 피부 적합**이 높은 비슷한 쿠션이에요",
       "breakdown": [
         {"key": "similarity", "label": "비슷한 정도", "score": 88.0, "weight": 0.0},
         {"key": "personalization", "label": "내 피부 적합", "score": 80.0, "weight": 0.5}

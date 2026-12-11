@@ -114,6 +114,16 @@ class ResultAssemblerTest {
         assertThat(result.getAlternatives().get(1).getPrice()).isNull();
         assertThat(result.getAlternatives().get(0).getImageUrl()).isEqualTo("https://img/glow-cushion");
         assertThat(result.getSummary().getBasisLabel()).isEqualTo("지성 기준");
+        // 대체 상품도 한 줄 요약을 옮기고, 요약이 없으면 비운다
+        assertThat(result.getAlternatives()).extracting(Alternative::getSummary)
+                .containsExactly("**내 피부 적합**이 높은 비슷한 쿠션이에요", null);
+    }
+
+    @Test
+    void 인기_기준이면_대체_상품의_요약도_비운다() throws IOException {
+        RecommendationResultV2Response result = assemble("S1_EVALUATE", RecommendationBasis.POPULAR, Map.of());
+
+        assertThat(result.getAlternatives()).extracting(Alternative::getSummary).containsOnlyNulls();
     }
 
     @Test

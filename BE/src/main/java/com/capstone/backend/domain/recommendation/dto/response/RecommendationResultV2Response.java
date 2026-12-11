@@ -128,6 +128,8 @@ public class RecommendationResultV2Response implements RecommendationResultBody 
         /** AI 가 점수 분해에 유사도를 넣었을 때만. 없으면 null */
         private Double similarity;
         private Integer totalScore;
+        /** 핵심 키워드를 **…** 로 감싼 한 줄 요약. 인기 기준이거나 요약 전 결과면 null */
+        private String summary;
     }
 
     /** 비슷한 사용자들이 쓰는 제품 */

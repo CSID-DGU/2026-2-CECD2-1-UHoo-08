@@ -84,7 +84,7 @@ public class ResultAssembler {
                 appliedPreference,
                 items,
                 excluded(result.path("excluded")),
-                alternatives(result.path("alternatives"), products),
+                alternatives(result.path("alternatives"), products, popular),
                 droppedCount(source.stateSnapshot()),
                 similarUserProducts(result.path("similarUserProducts"), products),
                 bundles(result.path("bundles"), query, products));
@@ -129,14 +129,16 @@ public class ResultAssembler {
         return new Excluded(items.size(), items);
     }
 
-    static List<Alternative> alternatives(JsonNode array, Map<String, Product> products) {
+    static List<Alternative> alternatives(JsonNode array, Map<String, Product> products, boolean popular) {
         List<Alternative> alternatives = new ArrayList<>();
         array.forEach(node -> alternatives.add(new Alternative(
                 node.path("productId").asText(null), node.path("name").asText(null), node.path("brand").asText(null),
                 imageUrl(node, products.get(node.path("productId").asText(null))),
                 price(node, products.get(node.path("productId").asText(null))),
                 similarity(node.path("breakdown")),
-                intOrNull(node.path("totalScore")))));
+                intOrNull(node.path("totalScore")),
+                // 결과 카드와 같이 인기 기준은 요약을 싣지 않는다
+                popular ? null : node.path("summary").asText(null))));
         return alternatives;
     }
 
