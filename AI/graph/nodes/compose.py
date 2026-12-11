@@ -192,8 +192,13 @@ async def ask_reasons(조건: list[str], 카드들: list[dict]) -> Any:
 
 
 def answer_reason(값: Any) -> Any:
-    """카드 하나의 답에서 이유 문장. 답은 {"reason", "summary"} 이고, 옛 모양은 이유 문장 하나다."""
-    return 값.get("reason") if isinstance(값, dict) else 값
+    """카드 하나의 답에서 이유 문장. 답은 {"reason", "summary"} 이고, 옛 모양은 이유 문장 하나다.
+
+    요약과 함께 받으면 모델이 이유 문장에도 **…** 를 붙이곤 한다. 이유 문장은 굵게 그리지 않아
+    별표가 그대로 보이므로 떼고 읽는다.
+    """
+    문장 = 값.get("reason") if isinstance(값, dict) else 값
+    return 문장.replace("**", "").strip() if isinstance(문장, str) else 문장
 
 
 def valid_reasons(원본: Any, 카드들: list[dict]) -> dict[str, str]:
@@ -208,8 +213,8 @@ def valid_reasons(원본: Any, 카드들: list[dict]) -> dict[str, str]:
     이유: dict[str, str] = {}
     for 카드 in 카드들:
         문장 = answer_reason(원본.get(카드["product_id"]))
-        if isinstance(문장, str) and 0 < len(문장.strip()) <= 이유_최대_글자:
-            이유[카드["product_id"]] = 문장.strip()
+        if isinstance(문장, str) and 0 < len(문장) <= 이유_최대_글자:
+            이유[카드["product_id"]] = 문장
     return 이유
 
 

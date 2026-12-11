@@ -626,6 +626,16 @@ def test_답에서_이유를_새_모양과_옛_모양_모두로_읽는다():
     assert 노드.answer_reason(None) is None
 
 
+def test_이유_문장에_붙은_별표는_떼고_길이를_잰다():
+    카드들 = [{"product_id": "p1"}, {"product_id": "p2"}]
+    # 별표를 빼면 40자, 빼지 않으면 44자다
+    긴 = "**촉촉**" + "가" * 38
+    답 = {"p1": {"reason": " **촉촉**하게 잘 맞아요 "}, "p2": {"reason": 긴}}
+    고른 = 노드.valid_reasons(답, 카드들)
+    assert 고른["p1"] == "촉촉하게 잘 맞아요"
+    assert 고른["p2"] == 긴.replace("**", "") and len(고른["p2"]) == 40
+
+
 @pytest.mark.asyncio
 async def test_대체_후보는_규칙_요약을_단다():
     결과 = (await 노드.compose(_평가_상태()))["result"]

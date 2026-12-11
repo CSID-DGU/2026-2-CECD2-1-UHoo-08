@@ -51,6 +51,9 @@ def test_새_모양의_답에서도_이유_문장을_읽는다():
     assert 측정.card_status(Trial(건, 답), 카드) == (측정.USED, "촉촉하게 잘 맞아요")
     assert 측정.card_status(Trial(건, {"p1": {"summary": "**촉촉**해요"}}), 카드) == (측정.NO_SENTENCE, None)
     assert 측정.card_status(Trial(건, {"p1": {"reason": "가" * 41}}), 카드) == (측정.TOO_LONG, "가" * 41)
+    # 서비스처럼 별표를 떼고 본다
+    assert 측정.card_status(Trial(건, {"p1": {"reason": "**촉촉**하게 잘 맞아요"}}), 카드) == \
+        (측정.USED, "촉촉하게 잘 맞아요")
 
 
 def test_카드의_문장이_어떻게_됐는지를_서비스와_같은_순서로_가른다():
