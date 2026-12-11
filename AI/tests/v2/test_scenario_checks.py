@@ -246,3 +246,41 @@ def test_결과가_모두_그_브랜드여야_한다():
     # 브랜드를 모르는 상품도 다른 브랜드로 본다
     assert not 판정.brand_all("DR.G", _결과([_카드("d")]), 메타)[0]
     assert not 판정.brand_all("DR.G", _결과(), 메타)[0]
+
+
+def _특징_메타(**특징):
+    return {"p1": {"category": "base", "feature_json": 특징}}
+
+
+def test_상위_5개가_특징을_가져야_한다():
+    결과 = _결과([_카드("p1")])
+    assert 판정.top5_all({"features": {"finish": "매트"}}, 결과, _특징_메타(finish="세미매트"))[0]
+    assert 판정.top5_all({"features": {"finish": ["촉촉", "글로우"]}}, 결과, _특징_메타(finish=["글로우"]))[0]
+    통과, 설명 = 판정.top5_all({"features": {"finish": "매트"}}, 결과, _특징_메타(finish="글로우"))
+    assert not 통과 and "p1 finish 글로우" in 설명
+    # 그 특징 키가 없는 상품은 어긴 것으로 본다
+    통과, 설명 = 판정.top5_all({"features": {"finish": "매트"}}, 결과, _특징_메타())
+    assert not 통과 and "finish None" in 설명
+
+
+@pytest.mark.parametrize("상품_값, 기대_값, 맞음", [
+    ("촉촉함", "촉촉", True), (["가벼움", "촉촉"], "촉촉", True), ("매트", ["촉촉", "매트"], True),
+    ("글로우", "매트", False), (None, "매트", False), ([], "매트", False), (21, "21", True),
+])
+def test_특징_값에_기대_값이_들어_있는지_본다(상품_값, 기대_값, 맞음):
+    assert 판정.has_feature(상품_값, 기대_값) is 맞음
+
+
+@pytest.mark.parametrize("값, 통과", [("easy", True), ("hard", True), ("medium", False), ("", False)])
+def test_시나리오_골든셋의_난이도는_둘_중_하나다(가짜루트, 값, 통과):
+    _쓰기(가짜루트 / "eval/golden/scenario/s2_search_v1.jsonl", [{**_골든(non_empty="items"), "difficulty": 값}])
+    문제, _ = validate.collect((가짜루트 / "data/synthetic", 가짜루트 / "eval/golden"))
+    assert (문제 == []) is 통과
+    if not 통과:
+        assert "difficulty" in 문제[0]
+
+
+def test_난이도가_없어도_통과하고_피드백_골든셋은_난이도를_보지_않는다(가짜루트):
+    _쓰기(가짜루트 / "eval/golden/scenario/s2_search_v1.jsonl", [_골든(non_empty="items")])
+    문제, _ = validate.collect((가짜루트 / "data/synthetic", 가짜루트 / "eval/golden"))
+    assert 문제 == []

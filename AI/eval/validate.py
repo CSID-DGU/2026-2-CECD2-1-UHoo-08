@@ -34,6 +34,8 @@ SYNTHETIC_PREFIX = {
 }
 
 SPLITS = {"dev", "test"}
+# 시나리오 골든셋의 난이도. 정하는 규칙은 eval/prompts/scenario_difficulty_v1.md
+DIFFICULTIES = {"easy", "hard"}
 SOURCES = {"claude", "manual", "real"}
 CHECKS = {"exact", "contains", "property"}
 # user_products.usage_type 의 DB CHECK 와 같은 세 값. 조회·좋아요·온보딩 제품은 다른 테이블에 있어
@@ -86,6 +88,10 @@ def _레코드_검사(rec: dict, 접두어: str, 골든: bool, 파일: str = "")
             모르는 = sorted(set(rec["expected"]) - 아는)
             if 모르는:
                 문제.append(f"시나리오 골든셋에 모르는 성질이 있다: {모르는}")
+            # 난이도는 리포트의 난이도별 표에 쓴다. 다른 값이면 그 표에서 빠진다
+            if not 파일.startswith("feedback_") and "difficulty" in rec \
+                    and rec["difficulty"] not in DIFFICULTIES:
+                문제.append(f"difficulty 는 easy 또는 hard 다: {rec['difficulty']!r}")
 
     for i, 보유 in enumerate(rec.get("inventory") or []):
         if not isinstance(보유, dict) or not 보유.get("product_id"):
