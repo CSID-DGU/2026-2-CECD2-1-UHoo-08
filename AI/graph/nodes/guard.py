@@ -5,6 +5,7 @@ WRITES: result
 
 금지 표현이 든 문장은 이렇게 다룬다.
     추천 이유(items, alternatives)   점수가 높은 두 항목으로 만든 규칙 문장으로 바꾼다
+    한 줄 요약(items, alternatives)  별표를 빼고 본다. 걸리면 규칙 요약으로 바꾼다
     배지                              뺀다. 배지는 없어도 카드가 성립한다
     바꿀 제품 안내, 루틴 팁, 쌍 설명   비운다. 모두 없어도 되는 칸이다
 
@@ -18,17 +19,21 @@ import logging
 
 from contracts.result import RecommendationResult
 from graph.state import GraphState
-from rules.guard_rules import fallback_reason, has_forbidden
+from rules.guard_rules import fallback_reason, fallback_summary, has_forbidden
 
 logger = logging.getLogger(__name__)
 
 
 def _카드들(카드들: list[dict]) -> int:
-    """이유 문장과 배지를 점검한다. 바꾸거나 뺀 수를 돌려준다."""
+    """이유 문장, 한 줄 요약, 배지를 점검한다. 바꾸거나 뺀 수를 돌려준다."""
     바꾼 = 0
     for 카드 in 카드들:
         if has_forbidden(카드.get("reason")):
             카드["reason"] = fallback_reason(카드.get("breakdown") or [])
+            바꾼 += 1
+        # 별표가 낱말을 끊어 금지 표현을 놓치지 않게 빼고 본다
+        if has_forbidden((카드.get("summary") or "").replace("**", "")):
+            카드["summary"] = fallback_summary(카드.get("breakdown") or [])
             바꾼 += 1
         배지들 = 카드.get("badges") or []
         남은 = [배지 for 배지 in 배지들 if not has_forbidden(배지.get("text"))]

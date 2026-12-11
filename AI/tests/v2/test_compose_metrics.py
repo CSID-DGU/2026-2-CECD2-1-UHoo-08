@@ -44,6 +44,15 @@ def _걸림(문장, 건=None, 카드=None):
 
 # 카드의 문장이 쓰였는가
 
+def test_새_모양의_답에서도_이유_문장을_읽는다():
+    카드 = _카드("p1")
+    건 = _건([카드])
+    답 = {"p1": {"reason": " 촉촉하게 잘 맞아요 ", "summary": "**촉촉**해요"}}
+    assert 측정.card_status(Trial(건, 답), 카드) == (측정.USED, "촉촉하게 잘 맞아요")
+    assert 측정.card_status(Trial(건, {"p1": {"summary": "**촉촉**해요"}}), 카드) == (측정.NO_SENTENCE, None)
+    assert 측정.card_status(Trial(건, {"p1": {"reason": "가" * 41}}), 카드) == (측정.TOO_LONG, "가" * 41)
+
+
 def test_카드의_문장이_어떻게_됐는지를_서비스와_같은_순서로_가른다():
     카드 = _카드("p1")
     건 = _건([카드])

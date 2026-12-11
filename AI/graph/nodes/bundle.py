@@ -18,6 +18,7 @@ import logging
 from contracts.result import BundleSlot, BundleSlotCandidate
 from graph.state import GraphState
 from rules.bundle_pick import pick
+from rules.guard_rules import fallback_summary
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +59,7 @@ def slot_options(state: GraphState) -> list[dict]:
 
 def _카드(칸: dict, 옵션: dict, 점수: dict, 메타: dict) -> dict:
     m = 메타.get(옵션["product_id"]) or {}
+    점수들 = (점수.get(옵션["product_id"]) or {}).get("breakdown") or []
     return {
         "product_id": 옵션["product_id"],
         "name": m.get("name") or "",
@@ -65,7 +67,9 @@ def _카드(칸: dict, 옵션: dict, 점수: dict, 메타: dict) -> dict:
         "image_url": m.get("image_url"),
         "price": 옵션["price"],
         "total_score": 옵션["score"],
-        "breakdown": (점수.get(옵션["product_id"]) or {}).get("breakdown") or [],
+        "breakdown": 점수들,
+        # 세트 카드에는 LLM 이유 문장을 쓰지 않는다. 요약도 점수 항목으로 만든 규칙 요약이다
+        "summary": fallback_summary(점수들),
         "slot_key": 칸["slot_key"],
         "slot_label": 칸["label"],
     }

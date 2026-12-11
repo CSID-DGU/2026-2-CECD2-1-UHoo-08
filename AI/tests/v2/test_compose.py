@@ -550,6 +550,90 @@ def test_카드에_쓸_수_있는_이유_문장만_고른다():
         assert 노드.valid_reasons(객체가_아닌_답, 카드들) == {}
 
 
+# 한 줄 요약
+
+@pytest.mark.asyncio
+async def test_이유와_요약을_한_번에_받아_싣는다(LLM):
+    LLM["응답"] = {"p1": {"reason": "건성 피부에 맞고 원하신 매트한 마무리예요",
+                         "summary": "**매트**한 마무리에 **내 피부 적합**까지 높아요"}}
+    결과 = (await 노드.compose(_상태()))["result"]
+    카드 = 결과["items"][0]
+    assert 카드["reason"] == "건성 피부에 맞고 원하신 매트한 마무리예요"
+    assert 카드["summary"] == "**매트**한 마무리에 **내 피부 적합**까지 높아요"
+    assert len(LLM["받은"]) == 1
+    # 점수 항목이 없는 카드는 규칙 요약도 만들 수 없다
+    assert 결과["items"][1]["summary"] is None
+
+
+@pytest.mark.asyncio
+async def test_옛_모양의_답은_이유만_쓰고_요약은_규칙으로_채운다(LLM):
+    LLM["응답"] = {"p1": "건성 피부에 맞고 원하신 매트한 마무리예요"}
+    카드 = (await 노드.compose(_상태()))["result"]["items"][0]
+    assert 카드["reason"] == "건성 피부에 맞고 원하신 매트한 마무리예요"
+    assert 카드["summary"] == "**내 피부 적합**과 **예산 적합**이 높아요"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("요약", [
+    None, "", 3, "강조 없는 문장이에요", "**짝이 안 맞아요", "**가**나**다**라**마**바**사**",
+    "**" + "가" * 13 + "**예요", "**촉촉**" + "가" * 50, "**촉촉**_해요_", "**촉촉**\n해요",
+])
+async def test_형식이_틀린_요약은_규칙_요약으로_채우고_이유는_그대로_쓴다(LLM, 요약):
+    LLM["응답"] = {"p1": {"reason": "가볍게 잘 맞는 쿠션이에요", "summary": 요약}}
+    카드 = (await 노드.compose(_상태()))["result"]["items"][0]
+    assert 카드["reason"] == "가볍게 잘 맞는 쿠션이에요"
+    assert 카드["summary"] == "**내 피부 적합**과 **예산 적합**이 높아요"
+
+
+@pytest.mark.asyncio
+async def test_이유가_틀려도_요약이_맞으면_요약은_쓴다(LLM):
+    LLM["응답"] = {"p1": {"reason": "가" * 41, "summary": "**여름**에 잘 맞는 쿠션이에요"}}
+    카드 = (await 노드.compose(_상태()))["result"]["items"][0]
+    assert 카드["reason"] == "내 피부 적합, 예산 적합 점수가 높아요"
+    assert 카드["summary"] == "**여름**에 잘 맞는 쿠션이에요"
+
+
+@pytest.mark.asyncio
+async def test_LLM_호출이_실패하면_요약도_규칙으로_채운다(LLM):
+    LLM["예외"] = TimeoutError("느림")
+    카드 = (await 노드.compose(_상태()))["result"]["items"][0]
+    assert 카드["summary"] == "**내 피부 적합**과 **예산 적합**이 높아요"
+
+
+@pytest.mark.asyncio
+async def test_인기_기준은_요약을_비운다(LLM):
+    LLM["응답"] = {"p1": {"reason": "많이 찾는 쿠션이에요", "summary": "**인기**가 많은 쿠션이에요"}}
+    상태 = _상태()
+    상태["query_spec"] = {**상태["query_spec"], "target": "POPULAR"}
+    결과 = (await 노드.compose(상태))["result"]
+    assert [i["summary"] for i in 결과["items"]] == [None, None]
+    assert 결과["items"][0]["reason"] == "많이 찾는 쿠션이에요"
+
+
+def test_카드에_쓸_수_있는_요약만_고른다():
+    카드들 = [{"product_id": pid} for pid in ("p1", "p2", "p3", "p4")]
+    답 = {"p1": {"reason": "가", "summary": " **촉촉**해요 "}, "p2": {"summary": "강조 없음"},
+         "p3": "옛 모양", "p4": {"reason": "가"}, "다른": {"summary": "**촉촉**해요"}}
+    assert 노드.valid_summaries(답, 카드들) == {"p1": "**촉촉**해요"}
+    for 객체가_아닌_답 in (None, "문장", ["p1"]):
+        assert 노드.valid_summaries(객체가_아닌_답, 카드들) == {}
+
+
+def test_답에서_이유를_새_모양과_옛_모양_모두로_읽는다():
+    assert 노드.answer_reason({"reason": "가", "summary": "나"}) == "가"
+    assert 노드.answer_reason("가") == "가"
+    assert 노드.answer_reason({"summary": "나"}) is None
+    assert 노드.answer_reason(None) is None
+
+
+@pytest.mark.asyncio
+async def test_대체_후보는_규칙_요약을_단다():
+    결과 = (await 노드.compose(_평가_상태()))["result"]
+    # 가중치가 0인 비슷한 정도는 요약에 쓰지 않는다
+    assert 결과["alternatives"][0]["summary"] == "**내 피부 적합**이 높아요"
+    assert 결과["alternatives"][1]["summary"] is None
+
+
 # 상품 평가
 
 _S1_예시 = _BE_예시.with_name("S1_EVALUATE.json")
