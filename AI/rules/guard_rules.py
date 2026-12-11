@@ -51,6 +51,8 @@ def fallback_reason(breakdown: list[dict[str, Any]]) -> str | None:
 강조_최대_글자 = 12
 # 굵게 말고 다른 마크다운으로 읽힐 수 있는 글자
 _다른_표기 = re.compile(r"[*_`#\[\]~>|\n]")
+# 문장 맨 앞의 목록 표기("- ", "+ ", "1. ", "1) "). 문장 안의 하이픈은 막지 않는다
+_목록_표기 = re.compile(r"^\s*(?:[-+]|\d+[.)])\s")
 
 
 def _받침(글: str) -> bool:
@@ -84,7 +86,7 @@ def valid_summary(문장: Any) -> bool:
     """FE 가 그대로 그릴 수 있는 요약인지.
 
     별표 두 개가 짝을 이루고, 강조가 1~3개이고, 빈 강조가 없고, 강조 하나가 12자 이내이고,
-    별표를 뺀 길이가 50자 이내이고, 굵게 말고 다른 마크다운이 없어야 한다.
+    별표를 뺀 길이가 50자 이내이고, 굵게 말고 다른 마크다운이 없고, 목록 표기로 시작하지 않아야 한다.
     """
     if not isinstance(문장, str) or not 문장.strip():
         return False
@@ -100,4 +102,4 @@ def valid_summary(문장: Any) -> bool:
     별표_뺀 = "".join(조각들)
     if len(별표_뺀) > 요약_최대_글자:
         return False
-    return not _다른_표기.search(별표_뺀)
+    return not _다른_표기.search(별표_뺀) and not _목록_표기.match(별표_뺀)
