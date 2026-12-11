@@ -4,6 +4,7 @@
     python -m eval.run_scenario_eval --split dev           규칙, 프롬프트를 고칠 때
     python -m eval.run_scenario_eval --only scenario-g-0007
     python -m eval.run_scenario_eval --limit 5 --out -     리포트를 화면에만 낸다
+    python -m eval.run_scenario_eval --version v1          기준선과 견줄 때. 파일 이름 끝(_v1)으로 고른다
 
 페르소나는 먼저 DB 에 넣어 둔다(python -m eval.load_synthetic). 실제 키와 실제 DB 를
 쓰므로 CI 에서는 돌지 않는다.
@@ -27,6 +28,13 @@
 조건 수정 레코드는 input.parent 에 이전 검색의 질의를 적는다. 이전 검색을 먼저 돌리고,
 그 결과를 메모리의 이전 job 으로 두고 조건 수정을 돈다. 조건 수정 노드가 job 을 읽는
 함수를 이 동안만 메모리에서 읽는 것으로 바꾼다.
+
+최근 검색은 레코드의 input.recent_queries(없으면 빈 목록)로 고정한다. 합성 사용자는 검색
+기록이 없고, 평가를 돌릴 때마다 쌓인 기록이 결과를 바꾸면 같은 입력으로 다시 잴 수 없다.
+최근 검색을 읽는 함수를 그 레코드를 도는 동안만 이 목록을 돌려주는 것으로 바꾼다.
+
+리포트에는 시나리오별, 성질별 표에 더해 난이도(difficulty)별, 태그별 통과율과 "쉬움인데
+실패" 목록을 낸다. 난이도를 정하는 규칙은 eval/prompts/scenario_difficulty_v1.md 에 있다.
 
 job 을 DB 에 쓰지 않는다. 진행률, 완료 기록 콜백을 넘기지 않으므로 노드는 읽기만 한다.
 
@@ -66,13 +74,17 @@ _루틴_단계 = "graph.nodes.compatibility"
 OneRun = Callable[[dict], Awaitable[tuple[dict, dict]]]
 
 
-def read_golden(split: str | None = None, only: str | None = None) -> tuple[list[dict], list[str]]:
-    """(레코드, 읽은 파일 이름)."""
+def read_golden(
+    split: str | None = None, only: str | None = None, version: str | None = None,
+) -> tuple[list[dict], list[str]]:
+    """(레코드, 읽은 파일 이름). version 을 주면 이름이 _{version}.jsonl 로 끝나는 파일만 읽는다."""
     기록: list[dict] = []
     파일들: list[str] = []
     for path in sorted(GOLDEN_DIR.glob("*.jsonl")):
         # 피드백 골든셋은 두 결과를 비교하므로 피드백 러너(eval/run_feedback_eval.py)가 돈다
         if path.name.startswith("feedback_"):
+            continue
+        if version is not None and not path.stem.endswith(f"_{version}"):
             continue
         파일들.append(path.name)
         for 줄 in path.read_text(encoding="utf-8").splitlines():
@@ -175,6 +187,23 @@ def _메모리에서_job_읽기(job들: dict[str, dict]):
 
 
 @contextmanager
+def _최근_검색_고정(문장들: list[str]):
+    """최근 검색을 읽는 함수를 잠시 이 문장들을 돌려주는 것으로 바꾼다."""
+    from services import job_store
+
+    원래 = job_store.recent_queries
+
+    async def recent_queries(user_id: str, **_: Any) -> list[str]:
+        return list(문장들)
+
+    job_store.recent_queries = recent_queries
+    try:
+        yield
+    finally:
+        job_store.recent_queries = 원래
+
+
+@contextmanager
 def _단계_고정(경로: str, **노드):
     """그래프 단계 모듈을 잠시 바꾼다. 끝나면 원래 모듈(없었으면 없음)로 되돌린다."""
     원래 = sys.modules.get(경로)
@@ -272,8 +301,13 @@ async def _돌리기(rec: dict) -> dict:
 async def run_record(rec: dict) -> dict:
     """레코드 하나를 실제 경로로 돌린 끝 상태.
 
-    레코드에 적힌 이전 검색, 환경 요약, 루틴 쌍은 그 레코드를 도는 동안만 둔다.
+    레코드에 적힌 최근 검색, 이전 검색, 환경 요약, 루틴 쌍은 그 레코드를 도는 동안만 둔다.
     """
+    with _최근_검색_고정(rec["input"].get("recent_queries") or []):
+        return await _레코드_돌리기(rec)
+
+
+async def _레코드_돌리기(rec: dict) -> dict:
     if rec["input"].get("parent"):
         이전_상태 = await _돌리기(parent_record(rec))
         with _메모리에서_job_읽기(memory_jobs(rec, 이전_상태)):
@@ -301,7 +335,20 @@ async def evaluate(기록: list[dict], 한_건: OneRun) -> dict[str, Any]:
     성질_전체: dict[str, int] = defaultdict(int)
     경로_통과: dict[str, int] = defaultdict(int)
     경로_전체: dict[str, int] = defaultdict(int)
+    난이도: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    태그: dict[str, list[int]] = defaultdict(lambda: [0, 0])
+    쉬움_실패: list[str] = []
     실패: list[dict] = []
+
+    def 묶음에_더하기(rec: dict, 통과: bool) -> None:
+        if rec.get("difficulty"):
+            난이도[rec["difficulty"]][0] += int(통과)
+            난이도[rec["difficulty"]][1] += 1
+        for 하나 in dict.fromkeys(rec.get("tags") or []):
+            태그[하나][0] += int(통과)
+            태그[하나][1] += 1
+        if rec.get("difficulty") == "easy" and not 통과:
+            쉬움_실패.append(rec["id"])
 
     for rec in 기록:
         시나리오 = rec["input"]["scenario"]
@@ -315,6 +362,7 @@ async def evaluate(기록: list[dict], 한_건: OneRun) -> dict[str, Any]:
         except Exception as e:
             실패.append({"id": rec["id"], "scenario": 시나리오, "tags": rec.get("tags") or [],
                          "stage": 단계, "error": repr(e)})
+            묶음에_더하기(rec, False)
             continue
 
         for 키, (통과, _) in 판정.items():
@@ -326,11 +374,15 @@ async def evaluate(기록: list[dict], 한_건: OneRun) -> dict[str, Any]:
                          "query": rec["input"].get("raw_query"), "틀린_성질": 틀린})
         else:
             경로_통과[시나리오] += 1
+        묶음에_더하기(rec, not 틀린)
 
     return {
         "총건수": len(기록),
         "성질": {키: (성질_통과[키], 성질_전체[키]) for 키 in 성질_전체},
         "경로": {키: (경로_통과[키], 경로_전체[키]) for 키 in 경로_전체},
+        "난이도": {키: tuple(값) for 키, 값 in 난이도.items()},
+        "태그": {키: tuple(값) for 키, 값 in 태그.items()},
+        "쉬움_실패": 쉬움_실패,
         "실패": 실패,
     }
 
@@ -360,6 +412,20 @@ def to_markdown(결과: dict, split: str, 파일들: list[str]) -> str:
     for 키, (통과, 전체) in sorted(결과["성질"].items()):
         줄.append(f"| `{키}` | {통과} / {전체} | {_비율(통과, 전체)} |")
 
+    # 난이도와 태그는 레코드 하나가 모든 성질을 통과했는지로 센다
+    if 결과.get("난이도"):
+        줄 += ["", "| 난이도 | 모든 성질 통과 / 전체 | 통과율 |", "| --- | ---: | ---: |"]
+        for 키 in sorted(결과["난이도"], key=lambda k: (k != "easy", k)):
+            통과, 전체 = 결과["난이도"][키]
+            줄.append(f"| `{키}` | {통과} / {전체} | {_비율(통과, 전체)} |")
+        쉬움_실패 = 결과.get("쉬움_실패") or []
+        줄 += ["", f"쉬움인데 실패 ({len(쉬움_실패)}건): "
+                   + (", ".join(f"`{i}`" for i in 쉬움_실패) if 쉬움_실패 else "없다.")]
+    if 결과.get("태그"):
+        줄 += ["", "| 태그 | 모든 성질 통과 / 전체 | 통과율 |", "| --- | ---: | ---: |"]
+        for 키, (통과, 전체) in sorted(결과["태그"].items()):
+            줄.append(f"| `{키}` | {통과} / {전체} | {_비율(통과, 전체)} |")
+
     실패 = 결과["실패"]
     줄 += ["", f"## 3. 실패 사례 ({len(실패)}건)", ""]
     if not 실패:
@@ -388,16 +454,20 @@ def main() -> None:
     ap.add_argument("--split", default="test", choices=["dev", "test", "all"])
     ap.add_argument("--only", help="이 id 하나만 돌린다")
     ap.add_argument("--limit", type=int, help="앞에서 N건만 돌린다")
+    ap.add_argument("--version", default="all",
+                    help="골든셋 버전(v1, v2, v3, v4). 파일 이름 끝으로 고른다. 기본은 all")
     ap.add_argument("--out", help="리포트 경로. '-' 면 화면에만 낸다. "
                                   "기본은 eval/reports/scenario_<오늘>.md")
     args = ap.parse_args()
 
     split = None if args.split == "all" else args.split
-    기록, 파일들 = read_golden(split, args.only)
+    버전 = None if args.version == "all" else args.version
+    기록, 파일들 = read_golden(split, args.only, 버전)
     if args.limit:
         기록 = 기록[:args.limit]
     if not 기록:
-        print(f"돌릴 레코드가 없다: {GOLDEN_DIR} (split={args.split}, only={args.only})")
+        print(f"돌릴 레코드가 없다: {GOLDEN_DIR} (split={args.split}, only={args.only}, "
+              f"version={args.version})")
         return
 
     본문 = to_markdown(asyncio.run(evaluate(기록, _한_건_실제)), args.split, 파일들)

@@ -335,3 +335,67 @@ async def test_성분_부품이_있으면_바꿀_제품을_뺀_보유_제품과_
     자료 = await 러너.routine_context(상태)
     assert 자료["avoid_with"] == {"n1": ["u2"], "n2": []}
     assert 받은 == [["u2"], ["u2"]]
+
+
+def test_골든셋을_파일_버전으로_고른다(tmp_path, monkeypatch):
+    monkeypatch.setattr(러너, "GOLDEN_DIR", tmp_path)
+    for 이름, id_ in (("s2_search_v1", "0001"), ("s2_search_v4", "0002"), ("s7_refine_v4", "0003"),
+                     ("s2_search_v14", "0004")):
+        (tmp_path / f"{이름}.jsonl").write_text(json.dumps(_레코드(f"scenario-g-{id_}")) + "\n",
+                                               encoding="utf-8")
+
+    기록, 파일들 = 러너.read_golden("test", version="v4")
+    assert 파일들 == ["s2_search_v4.jsonl", "s7_refine_v4.jsonl"]
+    assert [r["id"] for r in 기록] == ["scenario-g-0002", "scenario-g-0003"]
+    assert 러너.read_golden("test", version="v1")[1] == ["s2_search_v1.jsonl"]
+    assert len(러너.read_golden("test")[1]) == 4
+
+
+@pytest.mark.asyncio
+async def test_레코드를_도는_동안만_최근_검색을_적은_문장으로_고정한다(monkeypatch):
+    from services import job_store
+
+    원래 = job_store.recent_queries
+    본_것: list = []
+
+    async def 레코드_돌리기(rec):
+        본_것.append(await job_store.recent_queries("u1", exclude_job_id="j1"))
+        return {}
+
+    monkeypatch.setattr(러너, "_레코드_돌리기", 레코드_돌리기)
+    await 러너.run_record(_레코드("scenario-g-0001", recent_queries=["매트 쿠션 추천"]))
+    await 러너.run_record(_레코드("scenario-g-0002"))
+
+    assert 본_것 == [["매트 쿠션 추천"], []]
+    assert job_store.recent_queries is 원래
+
+
+@pytest.mark.asyncio
+async def test_난이도별_태그별로_레코드_통과를_세고_쉬움인데_실패를_모은다():
+    def 레코드(id_, 난이도, 태그):
+        return {**_레코드(id_), "difficulty": 난이도, "tags": 태그}
+
+    async def 한_건(rec):
+        if rec["id"] == "scenario-g-0004":
+            raise RuntimeError("DB 끊김")
+        pid = "o1" if rec["id"] == "scenario-g-0002" else "p1"
+        return {"items": [_카드(pid)]}, {}
+
+    기록 = [레코드("scenario-g-0001", "easy", ["scoped_brand"]),
+            레코드("scenario-g-0002", "easy", ["scoped_brand", "scoped_brand"]),
+            레코드("scenario-g-0003", "hard", ["contradicts_profile"]),
+            레코드("scenario-g-0004", "hard", []),
+            _레코드("scenario-g-0005")]
+    결과 = await 러너.evaluate(기록, 한_건)
+
+    assert 결과["난이도"] == {"easy": (1, 2), "hard": (1, 2)}
+    # 한 레코드에 같은 태그가 두 번 있어도 한 번만 센다
+    # 난이도가 없는 레코드도 태그로는 센다
+    assert 결과["태그"] == {"scoped_brand": (1, 2), "contradicts_profile": (1, 1), "conflict": (1, 1)}
+    assert 결과["쉬움_실패"] == ["scenario-g-0002"]
+
+    본문 = 러너.to_markdown(결과, "test", [])
+    assert "| `easy` | 1 / 2 | 50.0% |" in 본문 and "| `hard` | 1 / 2 | 50.0% |" in 본문
+    assert 본문.index("`easy`") < 본문.index("`hard`")
+    assert "쉬움인데 실패 (1건): `scenario-g-0002`" in 본문
+    assert "| `scoped_brand` | 1 / 2 | 50.0% |" in 본문
