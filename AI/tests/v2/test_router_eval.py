@@ -34,6 +34,29 @@ def test_기준_상품은_있는지만_본다():
     assert compare({"base_product_ref_present": True}, 스펙, "S1_EVALUATE", False)
 
 
+def test_브랜드는_상품_마스터의_값으로_견준다():
+    스펙 = dict(_스펙, brand="LANEIGE")
+    assert compare({"brand": "LANEIGE"}, 스펙, "S2_SEARCH", False) == {"brand": True}
+    assert compare({"brand": "라네즈"}, 스펙, "S2_SEARCH", False) == {"brand": False}
+
+
+def test_브랜드가_붙지_않아야_하면_null_로_견준다():
+    assert compare({"brand": None}, _스펙, "S1_EVALUATE", False) == {"brand": True}
+    스펙 = dict(_스펙, brand="LANEIGE")
+    assert compare({"brand": None}, 스펙, "S1_EVALUATE", False) == {"brand": False}
+
+
+def test_브랜드_골든셋은_v3_로_따로_읽힌다():
+    """v2 로 재던 수치가 브랜드 문제 때문에 바뀌지 않아야 한다."""
+    from eval.run_router_eval import read_golden
+
+    브랜드 = read_golden(version="v3")
+    assert len(브랜드) == 40
+    assert {r["split"] for r in 브랜드} == {"dev", "test"}
+    assert all("brand" in r["expected"] for r in 브랜드)
+    assert not any("brand" in r["expected"] for r in read_golden(version="v2"))
+
+
 def test_쓸_수_없는_키는_바로_알린다():
     """조용히 무시하면 골든셋에 오타가 난 항목이 영영 검사되지 않는다."""
     with pytest.raises(KeyError, match="skin_type"):
