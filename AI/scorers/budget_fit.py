@@ -5,6 +5,9 @@
 덜 맞는다고 본다.
 
 가격이 없거나, 예산이 없는데 카테고리 중앙값도 없으면 None 이다.
+
+상한 안의 상품은 모두 같은 점수다. 상한 안에서 더 싼 상품을 가르는 일은 가격 대비 가치
+점수(scorers/price_value.py)가 맡는다.
 """
 from __future__ import annotations
 
