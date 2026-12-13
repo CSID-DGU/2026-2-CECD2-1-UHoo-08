@@ -248,3 +248,32 @@ def test_마스터에_없는_제품은_UNKNOWN과_태그로_적는다(가짜루�
     문제, 상품 = _수집(가짜루트)
     assert 문제 == []
     assert 상품 == set()
+
+
+def _시나리오_레코드(번호, **바꿀):
+    return {"id": f"scenario-g-{번호}", "split": "dev", "source": "claude",
+            "input": {}, "expected": {}, "check": "property", **바꿀}
+
+
+def test_대신하는_레코드가_맞으면_통과한다(가짜루트):
+    """파일 이름 순서로 나중에 읽는 레코드를 가리켜도 찾는다."""
+    폴더 = 가짜루트 / "eval/golden/scenario"
+    _쓰기(폴더 / "a_v2.jsonl", [_시나리오_레코드("0002", replaces="scenario-g-0001")])
+    _쓰기(폴더 / "b_v1.jsonl", [_시나리오_레코드("0001")])
+    assert _수집(가짜루트)[0] == []
+
+
+@pytest.mark.parametrize("새것들, 조각", [
+    ([{"replaces": "scenario-g-0009"}], "다른 레코드의 id 가 아니다"),
+    ([{"replaces": "scenario-g-0002"}], "다른 레코드의 id 가 아니다"),
+    ([{"replaces": ["scenario-g-0001"]}], "다른 레코드의 id 가 아니다"),
+    ([{"replaces": "scenario-g-0001", "split": "test"}], "split 이 다르다"),
+    ([{"replaces": "scenario-g-0001"}, {"replaces": "scenario-g-0001"}], "이미 있다"),
+])
+def test_대신하는_레코드가_틀리면_잡는다(가짜루트, 새것들, 조각):
+    폴더 = 가짜루트 / "eval/golden/scenario"
+    _쓰기(폴더 / "s2_search_v1.jsonl", [_시나리오_레코드("0001")])
+    _쓰기(폴더 / "s2_search_v2.jsonl",
+         [_시나리오_레코드(f"{i:04d}", **바꿀) for i, 바꿀 in enumerate(새것들, 2)])
+    문제, _ = _수집(가짜루트)
+    assert len(문제) == 1 and 조각 in 문제[0]

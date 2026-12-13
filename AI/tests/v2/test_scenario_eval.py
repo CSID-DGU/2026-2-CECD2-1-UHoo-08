@@ -351,6 +351,23 @@ def test_골든셋을_파일_버전으로_고른다(tmp_path, monkeypatch):
     assert len(러너.read_golden("test")[1]) == 4
 
 
+def test_대신하는_레코드가_있으면_전체를_돌릴_때_예전_레코드를_뺀다(tmp_path, monkeypatch):
+    monkeypatch.setattr(러너, "GOLDEN_DIR", tmp_path)
+    예전 = [_레코드("scenario-g-0001"), _레코드("scenario-g-0002")]
+    새것 = {**_레코드("scenario-g-0003"), "replaces": "scenario-g-0001"}
+    for 이름, 레코드들 in (("s2_search_v1", 예전), ("s2_search_v5", [새것])):
+        (tmp_path / f"{이름}.jsonl").write_text(
+            "\n".join(json.dumps(r) for r in 레코드들) + "\n", encoding="utf-8")
+
+    def 고른(**조건):
+        return [r["id"] for r in 러너.read_golden("test", **조건)[0]]
+
+    assert 고른() == ["scenario-g-0002", "scenario-g-0003"]
+    # 버전이나 id 로 고르면 예전 레코드도 그대로 돈다
+    assert 고른(version="v1") == ["scenario-g-0001", "scenario-g-0002"]
+    assert 고른(only="scenario-g-0001") == ["scenario-g-0001"]
+
+
 @pytest.mark.asyncio
 async def test_레코드를_도는_동안만_최근_검색을_적은_문장으로_고정한다(monkeypatch):
     from services import job_store
