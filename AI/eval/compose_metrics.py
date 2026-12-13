@@ -39,7 +39,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Optional, Sequence
 
 from eval.router_metrics import cost_per_1000, mean_and_spread, percentile
-from graph.nodes.compose import valid_reasons
+from graph.nodes.compose import answer_reason, valid_reasons
 from rules.guard_rules import has_forbidden
 
 # 카드 하나의 문장이 어떻게 됐는가
@@ -471,7 +471,7 @@ def card_status(trial: Trial, 카드: dict) -> tuple[str, Optional[str]]:
         return FAILED, None
     if not isinstance(trial.answer, dict):
         return BAD_FORMAT, None
-    값 = trial.answer.get(카드["product_id"])
+    값 = answer_reason(trial.answer.get(카드["product_id"]))
     if not isinstance(값, str) or not 값.strip():
         return NO_SENTENCE, None
     문장 = 값.strip()

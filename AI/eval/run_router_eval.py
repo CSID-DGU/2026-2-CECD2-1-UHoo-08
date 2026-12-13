@@ -7,6 +7,7 @@
     python -m eval.run_router_eval --split dev          프롬프트를 고칠 때
     python -m eval.run_router_eval --out eval/reports/router_20260929.md
     python -m eval.run_router_eval --version v1         예전 문제로 잰다
+    python -m eval.run_router_eval --version v3         브랜드 문제로 잰다
 
 조건을 고르면 시나리오 결정 실험으로 돈다. 같은 문제를 여러 번 반복해 평균과
 흩어진 정도를 내고, 되묻기 판단, 확률의 오차, 시간, 비용까지 잰다.
@@ -56,6 +57,8 @@ _꺼내기: dict[str, Callable[[dict, str, bool], Any]] = {
     "budget_max": lambda spec, *_: (spec.get("budget") or {}).get("max"),
     "budget_total": lambda spec, *_: (spec.get("budget") or {}).get("total"),
     "base_product_ref_present": lambda spec, *_: bool(spec.get("base_product_ref")),
+    # 상품 마스터의 브랜드 칸 값("LANEIGE")으로 적는다. 브랜드가 붙지 않아야 하면 null
+    "brand": lambda spec, *_: spec.get("brand"),
 }
 
 

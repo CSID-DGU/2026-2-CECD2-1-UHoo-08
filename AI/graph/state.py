@@ -63,6 +63,9 @@ class GraphState(TypedDict, total=False):
 
     # ── 후보 흐름 ─────────────────────────────────────────
     intent_vector: list[float]
+    # Retrieve 가 쓰고 Score 가 읽는다. 사용자의 최근 검색을 임베딩한 것(본인 기준만).
+    # 후보를 찾는 데는 쓰지 않고 "최근 관심사" 점수에만 쓴다. 없으면 None.
+    history_vector: list[float] | None
     # 모양을 항상 같게 유지한다: {product_id, source, similarity, slot_key?, env_keys?}
     # slot_key 는 예산 세트에서 칸별로 찾은 후보에만 있다.
     # env_keys 는 홈 환경에서 그 상품을 찾은 기능 키 전부다. source 는 처음 찾은 기능이다.
@@ -72,6 +75,8 @@ class GraphState(TypedDict, total=False):
     budget_overflow: dict | None
     # 그 브랜드에 조건에 맞는 상품이 없어 브랜드를 빼고 찾았을 때, 뺀 브랜드
     brand_fallback: str | None
+    # Retrieve 가 조건 수정 재정렬에서 남은 후보가 모자라 새로 찾아 합쳤으면 True
+    refine_fallback: bool
     # Refine 이 쓰고 Retrieve 가 읽는다. 이전 검색에서 뺀 브랜드를 되살려 다시 찾는 중이면 True
     brand_restored: bool
     # 후보의 상품 정보. Retrieve, Discovery, Alternative, Collaborative 가 채우고

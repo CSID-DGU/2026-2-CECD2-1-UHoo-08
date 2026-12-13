@@ -126,6 +126,15 @@ async def test_분류한_값을_저장하고_비율을_센다(저장소):
 
 
 @pytest.mark.asyncio
+async def test_동시에_저장한_묶음의_수를_모두_센다(저장소):
+    """묶음 셋을 동시에 저장한다. 앞 묶음의 수를 덮어쓰지 않고 모두 더한다."""
+    저장소["조각"] = _조각(85)
+    나온 = await job.run(llm=_가짜_모델(_모두(1), _모두(1), _모두(1)))
+    assert sum(len(값들) for 값들 in 저장소["저장"]) == 85
+    assert 나온.stats["saved"] == 85
+
+
+@pytest.mark.asyncio
 async def test_답을_못_받은_조각은_비어_있는_채로_남긴다(저장소):
     저장소["조각"] = _조각(2)
     나온 = await job.run(llm=_가짜_모델({"1": 0}))

@@ -13,7 +13,7 @@ from models.extracted_product import ExtractedProduct
 from services import embedding_service
 
 _제품 = ExtractedProduct(product_name="크림", brand="LANEIGE", category={"main": "skincare"}, attributes={})
-_보강 = {"official_name": "크림", "product_features": {"texture": "진한"}, "review_data": {"summary": "촉촉해요"}}
+_보강 = {"official_name": "크림", "product_features": {"product_type": "크림", "texture": "진한"}, "review_data": {"summary": "촉촉해요"}}
 
 
 @pytest.fixture

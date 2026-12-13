@@ -117,6 +117,9 @@ async def test_제품명_면만_보내면_후보를_찾고_기한은_비운다(�
         "readText": "LANEIGE NEO CUSHION MUI 15g",
         "brand": "LANEIGE", "brandEn": "LANEIGE", "brandKo": "라네즈",
         "productName": "NEO CUSHION MUI", "productNameKo": "네오 쿠션 뮤이",
+        "candidates": [
+            {"productId": "neo-mui", "matchedBy": "ko"}, {"productId": "neo-glow", "matchedBy": "ko"},
+        ],
     }
     assert 기록.받은_사진 == [_이름_사진]
     assert [호출["system"] for 호출 in 기록.llm.호출] == [NAME_FACE_SYSTEM]
@@ -414,3 +417,15 @@ def test_전체_시간은_BE_의_제한보다_짧다():
     assert photo_recognizer.RECOGNIZE_BUDGET_S < be_제한
     # 모델을 한 번만 부르므로 모델 대기는 MODEL_TIMEOUT_S 를 넘지 않는다
     assert photo_recognizer.MODEL_TIMEOUT_S * (photo_recognizer.MODEL_MAX_RETRIES + 1) < photo_recognizer.RECOGNIZE_BUDGET_S
+
+
+@pytest.mark.asyncio
+async def test_영문_제품명으로_맞힌_후보는_원본에_en_으로_남는다(세우기):
+    """포장에 영문만 있고 한글 표기를 읽지 못해도, 상품의 영문 제품명으로 찾는다."""
+    상품들 = [{**상품, "name_en": 영문} for 상품, 영문 in zip(_상품들, ("NEO CUSHION MUI", "NEO CUSHION GLOW"))]
+    세우기(이름={**_이름_답, "brand_ko": None, "product_name_ko": None}, 상품들=상품들)
+
+    응답 = await recognize(_이름_사진, None, today=오늘)
+
+    assert 응답.candidates[0].product_id == "neo-mui"
+    assert 응답.raw["candidates"][0] == {"productId": "neo-mui", "matchedBy": "en"}

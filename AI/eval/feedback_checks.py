@@ -27,6 +27,11 @@ def _평균_순위(결과: dict, 상품들: set[str], 없음: int) -> float:
     return statistics.mean(순위.get(pid, 없음) for pid in 상품들)
 
 
+def _최선(수: int) -> float:
+    """저렴한 상품 수 개가 맨 위를 모두 차지했을 때의 평균 순위. 더 오를 수 없다."""
+    return (수 + 1) / 2
+
+
 def _저렴한_평균_순위(기본: dict, 바뀐: dict) -> tuple[float, float, int] | None:
     """기본 결과에서 가격이 중앙값 이하인 상품의 (피드백 전 평균 순위, 뒤 평균 순위, 상품 수)."""
     가격 = {카드["productId"]: 카드["price"] for 카드 in _카드들(기본) if 카드.get("price")}
@@ -49,7 +54,8 @@ def cheaper_rank_up(기대: bool, 기본: dict, 바뀐: dict) -> Judgement:
     if 잰 is None:
         return False, _카드_부족
     전, 후, 수 = 잰
-    올랐다 = 후 < 전
+    # 기본 결과부터 저렴한 상품이 맨 위를 모두 차지했으면 더 오를 자리가 없다. 그대로면 통과다
+    올랐다 = 후 < 전 or abs(후 - _최선(수)) < 1e-9
     설명 = f"저렴한 상품 {수}개의 평균 순위 {전:.2f} → {후:.2f}"
     return (올랐다 == 기대, "" if 올랐다 == 기대 else 설명)
 
@@ -65,8 +71,8 @@ def cheaper_rank_gain(기대: float, 기본: dict, 바뀐: dict) -> Judgement:
         return False, _카드_부족
     전, 후, 수 = 잰
     오른_폭 = 전 - 후
-    # 평균은 소수라 0.8 이 0.7999 로 계산될 수 있다
-    맞음 = 오른_폭 + 1e-9 >= 기대
+    # 평균은 소수라 0.8 이 0.7999 로 계산될 수 있다. 맨 위를 모두 차지했으면 더 오를 수 없다
+    맞음 = 오른_폭 + 1e-9 >= 기대 or abs(후 - _최선(수)) < 1e-9
     설명 = f"저렴한 상품 {수}개의 평균 순위 {전:.2f} → {후:.2f}, 오른 폭 {오른_폭:.2f} (기대 {기대} 이상)"
     return (맞음, "" if 맞음 else 설명)
 

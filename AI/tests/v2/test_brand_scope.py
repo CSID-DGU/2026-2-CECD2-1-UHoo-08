@@ -20,6 +20,15 @@ def test_질의에_브랜드가_있으면_조건으로_남긴다():
     assert spec.conditions == ["촉촉한"]
 
 
+def test_브랜드만_말한_검색은_그_브랜드를_남기고_되묻지_않는다():
+    """모델이 브랜드 이름만 조건에 넣어도, 조건에서 빼고 브랜드로 옮긴 뒤 되묻지 않는다."""
+    from rules.clarify import needs_clarification
+
+    spec = normalize.with_brand(_스펙(conditions=["라네즈"]), "라네즈 제품 추천해줘")
+    assert spec.brand == "LANEIGE" and spec.conditions == []
+    assert not needs_clarification(spec)
+
+
 def test_브랜드가_없는_질의는_브랜드를_비운다():
     assert normalize.with_brand(_스펙(), "촉촉한 수분크림").brand is None
     # 모델이 채워 보낸 값은 쓰지 않는다

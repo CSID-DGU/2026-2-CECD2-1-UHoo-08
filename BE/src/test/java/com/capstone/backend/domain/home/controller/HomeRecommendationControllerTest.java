@@ -165,6 +165,27 @@ class HomeRecommendationControllerTest {
     }
 
     @Test
+    void 대체_후보가_없으면_replacement_items_는_빈_목록이다() throws Exception {
+        RoutineCheckResponse response;
+        try (InputStream in = getClass().getResourceAsStream("/ai-results/HOME_ROUTINE_NO_CANDIDATE.json")) {
+            response = RoutineCheckBuilder.build(new ObjectMapper().readTree(in), Set.of(
+                    UUID.fromString("bbbbbbbb-0000-0000-0000-000000000001"),
+                    UUID.fromString("bbbbbbbb-0000-0000-0000-000000000002")));
+        }
+        given(homeRecommendationService.getRoutineCheck(userId)).willReturn(response);
+
+        mockMvc.perform(get("/home/routine-check"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.checked").value(true))
+                .andExpect(jsonPath("$.data.pairs[0].level").value("AVOID"))
+                .andExpect(jsonPath("$.data.replacement.replaceTarget.name").value("레이저 리쥬버네이션 크림"))
+                .andExpect(jsonPath("$.data.replacement.message").value(
+                        "함께 쓰지 않는 게 좋은 조합이 1개라 이 제품을 바꾸는 걸 권해요. 바꿀 만한 제품은 아직 찾지 못했어요"))
+                .andExpect(jsonPath("$.data.replacement.items").isArray())
+                .andExpect(jsonPath("$.data.replacement.items").isEmpty());
+    }
+
+    @Test
     void 아직_점검_전이면_checked_false와_빈_값을_내린다() throws Exception {
         given(homeRecommendationService.getRoutineCheck(userId)).willReturn(
                 RoutineCheckBuilder.build(MissingNode.getInstance(), Set.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())));

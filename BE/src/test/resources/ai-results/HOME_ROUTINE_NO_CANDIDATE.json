@@ -1,0 +1,24 @@
+{
+  "jobId": "home-routine-no-candidate",
+  "scenario": "HOME_ROUTINE",
+  "query": {"raw": "", "conditions": [], "target": "SELF"},
+  "items": [],
+  "alternatives": [],
+  "similarUserProducts": [],
+  "bundles": [],
+  "excluded": [],
+  "counts": {"ok": 0, "separate": 0, "avoid": 1},
+  "pairs": [
+    {"a": {"userProductId": "bbbbbbbb-0000-0000-0000-000000000001", "name": "레이저 리쥬버네이션 크림"},
+     "b": {"userProductId": "bbbbbbbb-0000-0000-0000-000000000002", "name": "약산성 레드 블레미쉬 클리어 수딩 폼"},
+     "level": "AVOID", "title": "레티놀 + 살리실릭애씨드", "reason": "함께 쓰면 자극이 커질 수 있어요"}
+  ],
+  "replacement": {
+    "replaceTarget": {"userProductId": "bbbbbbbb-0000-0000-0000-000000000001", "name": "레이저 리쥬버네이션 크림"},
+    "message": "함께 쓰지 않는 게 좋은 조합이 1개라 이 제품을 바꾸는 걸 권해요. 바꿀 만한 제품은 아직 찾지 못했어요",
+    "items": []
+  },
+  "schedule": {"morning": ["약산성 레드 블레미쉬 클리어 수딩 폼"], "evening": ["레이저 리쥬버네이션 크림"], "tip": null},
+  "uncomparedCount": 0,
+  "checkedUserProductIds": ["bbbbbbbb-0000-0000-0000-000000000001", "bbbbbbbb-0000-0000-0000-000000000002"]
+}

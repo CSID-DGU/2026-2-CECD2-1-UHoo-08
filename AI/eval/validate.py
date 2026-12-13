@@ -34,6 +34,8 @@ SYNTHETIC_PREFIX = {
 }
 
 SPLITS = {"dev", "test"}
+# 시나리오 골든셋의 난이도. 정하는 규칙은 eval/prompts/scenario_difficulty_v1.md
+DIFFICULTIES = {"easy", "hard"}
 SOURCES = {"claude", "manual", "real"}
 CHECKS = {"exact", "contains", "property"}
 # user_products.usage_type 의 DB CHECK 와 같은 세 값. 조회·좋아요·온보딩 제품은 다른 테이블에 있어
@@ -86,6 +88,13 @@ def _레코드_검사(rec: dict, 접두어: str, 골든: bool, 파일: str = "")
             모르는 = sorted(set(rec["expected"]) - 아는)
             if 모르는:
                 문제.append(f"시나리오 골든셋에 모르는 성질이 있다: {모르는}")
+            # 난이도는 리포트의 난이도별 표에 쓴다. 다른 값이면 그 표에서 빠진다
+            if not 파일.startswith("feedback_") and "difficulty" in rec \
+                    and rec["difficulty"] not in DIFFICULTIES:
+                문제.append(f"difficulty 는 easy 또는 hard 다: {rec['difficulty']!r}")
+
+        if 접두어 == "recognize-g":
+            문제 += _사진_인식_검사(rec)
 
     for i, 보유 in enumerate(rec.get("inventory") or []):
         if not isinstance(보유, dict) or not 보유.get("product_id"):
@@ -95,6 +104,38 @@ def _레코드_검사(rec: dict, 접두어: str, 골든: bool, 파일: str = "")
         if 사용 is not None and 사용 not in USAGE_TYPES:
             문제.append(f"inventory[{i}].usage_type 이 알 수 없는 값이다: {사용!r}")
 
+    return 문제
+
+
+def _사진_인식_검사(rec: dict) -> list[str]:
+    """사진 인식 골든셋. 사진 파일이 있는지, 정답 자리가 맞는지 본다."""
+    from eval.run_recognize_eval import NOT_IN_MASTER, TAGS, UNKNOWN
+
+    문제: list[str] = []
+    사진 = (rec.get("input") or {}).get("image") if isinstance(rec.get("input"), dict) else None
+    if not isinstance(사진, str) or not 사진:
+        문제.append("input.image 에 사진 경로가 없다")
+    elif not (AI_ROOT / 사진).is_file():
+        문제.append(f"사진 파일이 없다: {사진}")
+    elif not 사진.startswith("eval/assets/recognize/") or not 사진.lower().endswith((".jpg", ".jpeg")):
+        문제.append(f"사진은 eval/assets/recognize/ 의 JPEG 다: {사진}")
+
+    정답 = rec.get("expected", {}).get("product_id") if isinstance(rec.get("expected"), dict) else None
+    if 정답 != UNKNOWN and not _상품_id_같다(정답):
+        문제.append(f"expected.product_id 는 상품 id 나 {UNKNOWN} 다: {정답!r}")
+
+    # 모양이 틀리면 아래 비교가 예외로 멈춰 나머지 줄을 검사하지 못한다
+    태그 = rec.get("tags")
+    if 태그 is None:
+        태그 = []
+    if not isinstance(태그, list) or not all(isinstance(t, str) for t in 태그):
+        문제.append(f"tags 는 문자열 목록이다: {태그!r}")
+        return 문제
+    if (정답 == UNKNOWN) != (NOT_IN_MASTER in 태그):
+        문제.append(f"expected.product_id 가 {UNKNOWN} 이면 태그 {NOT_IN_MASTER} 를, 아니면 그 태그를 빼고 쓴다")
+    모르는 = sorted(set(태그) - TAGS)
+    if 모르는:
+        문제.append(f"사진 인식 골든셋에 모르는 태그가 있다: {모르는}")
     return 문제
 
 
@@ -124,11 +165,35 @@ def _상품_id_모으기(rec: dict) -> set[str]:
     return ids
 
 
+def _대신하기_검사(대신: list[tuple[str, dict]], 시나리오: dict[str, dict]) -> list[str]:
+    """replaces 가 가리키는 예전 레코드를 본다. 시나리오 러너가 이 레코드를 빼고 돈다.
+
+    가리키는 곳이 틀리면 엉뚱한 문제가 평가에서 조용히 빠진다. split 이 다르면 dev 를 보고 고친
+    것이 test 수치에 섞인다.
+    """
+    문제: list[str] = []
+    본_대신: dict[str, str] = {}
+    for 위치, rec in 대신:
+        예전_id = rec["replaces"]
+        예전 = 시나리오.get(예전_id) if isinstance(예전_id, str) else None
+        if 예전 is None or 예전_id == rec.get("id"):
+            문제.append(f"{위치}: replaces 가 시나리오 골든셋에 있는 다른 레코드의 id 가 아니다: {예전_id!r}")
+            continue
+        if 예전.get("split") != rec.get("split"):
+            문제.append(f"{위치}: 대신하는 레코드와 split 이 다르다: {예전_id}")
+        if 예전_id in 본_대신:
+            문제.append(f"{위치}: {예전_id} 를 대신하는 레코드가 이미 있다 ({본_대신[예전_id]})")
+        본_대신[예전_id] = 위치
+    return 문제
+
+
 def collect(roots: tuple[Path, ...] = (SYNTHETIC, GOLDEN)) -> tuple[list[str], set[str]]:
     """검사 결과와, 데이터가 참조하는 상품 id 를 돌려준다."""
     문제: list[str] = []
     본_아이디: dict[str, str] = {}
     상품_ids: set[str] = set()
+    시나리오: dict[str, dict] = {}
+    대신: list[tuple[str, dict]] = []
 
     for root in roots:
         if not root.exists():
@@ -163,8 +228,16 @@ def collect(roots: tuple[Path, ...] = (SYNTHETIC, GOLDEN)) -> tuple[list[str], s
                     else:
                         본_아이디[아이디] = 위치
 
+                # 피드백 골든셋은 다른 러너가 돌아 대신하기가 없다
+                if 접두어 == "scenario-g" and not path.name.startswith("feedback_"):
+                    if isinstance(아이디, str):
+                        시나리오[아이디] = rec
+                    if "replaces" in rec:
+                        대신.append((위치, rec))
+
                 상품_ids |= _상품_id_모으기(rec)
 
+    문제 += _대신하기_검사(대신, 시나리오)
     return 문제, 상품_ids
 
 

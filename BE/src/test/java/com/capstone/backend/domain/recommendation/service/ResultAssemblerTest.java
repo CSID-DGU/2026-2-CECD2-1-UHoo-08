@@ -72,6 +72,8 @@ class ResultAssemblerTest {
                 .containsExactly(tuple("personalization", 93.0, 0.35), tuple("budget_fit", 87.5, 0.15));
         assertThat(first.getBadges()).extracting("type").containsExactly("CONFLICT_SEPARATE");
         assertThat(first.getReason()).startsWith("지성 피부에");
+        assertThat(first.getSummary()).isEqualTo("**지성 피부**에 **여름** 조건까지 잘 맞는 쿠션이에요");
+        assertThat(result.getItems().get(1).getSummary()).isNull();
 
         // AI 가 가격을 비워 두면 정가로 채운다
         assertThat(result.getItems().get(1).getPrice()).isEqualTo(31000);
@@ -95,6 +97,7 @@ class ResultAssemblerTest {
         assertThat(first.getTotalScore()).isNull();
         assertThat(first.getRating()).isEqualTo(4.7);
         assertThat(first.getReviewCount()).isEqualTo(2184);
+        assertThat(first.getSummary()).isNull();
         assertThat(result.getSummary().getBasisLabel()).isEqualTo("최근 30일 기준");
         // 상품 정보가 없으면 평점도 비운다
         assertThat(result.getItems().get(1).getRating()).isNull();
@@ -111,6 +114,16 @@ class ResultAssemblerTest {
         assertThat(result.getAlternatives().get(1).getPrice()).isNull();
         assertThat(result.getAlternatives().get(0).getImageUrl()).isEqualTo("https://img/glow-cushion");
         assertThat(result.getSummary().getBasisLabel()).isEqualTo("지성 기준");
+        // 대체 상품도 한 줄 요약을 옮기고, 요약이 없으면 비운다
+        assertThat(result.getAlternatives()).extracting(Alternative::getSummary)
+                .containsExactly("**내 피부 적합**이 높은 비슷한 쿠션이에요", null);
+    }
+
+    @Test
+    void 인기_기준이면_대체_상품의_요약도_비운다() throws IOException {
+        RecommendationResultV2Response result = assemble("S1_EVALUATE", RecommendationBasis.POPULAR, Map.of());
+
+        assertThat(result.getAlternatives()).extracting(Alternative::getSummary).containsOnlyNulls();
     }
 
     @Test

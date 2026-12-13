@@ -99,7 +99,7 @@ def test_기본_가중치의_키가_점수_항목과_같다():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("이유, 변화량, 문장", [
-    ("TOO_EXPENSIVE", {"budget_fit": 0.05, "value_signal": 0.05},
+    ("TOO_EXPENSIVE", {"price_value": 0.1, "value_signal": 0.05},
      "'너무 비싸요' 피드백으로 가격 비중 ↑"),
     ("NOT_MY_SKIN", {"personalization": 0.05},
      "'내 피부에 안 맞을 것 같아요' 피드백으로 피부 적합 비중 ↑"),
@@ -118,7 +118,7 @@ async def test_이유가_여러_개면_한_건으로_묶는다(저장소):
     가짜 = 저장소(피드백=[_피드백(reason_tags=["BAD_REVIEWS", "TOO_EXPENSIVE"])])
     await preference_apply.apply_feedback("u1", 지금)
     assert len(가짜.변경) == 1
-    assert 가짜.변경[0]["deltas"] == {"budget_fit": 0.05, "value_signal": 0.05, "review": 0.05}
+    assert 가짜.변경[0]["deltas"] == {"price_value": 0.1, "value_signal": 0.05, "review": 0.05}
     assert 가짜.변경[0]["text"] == "'너무 비싸요', '후기가 별로예요' 피드백으로 가격, 후기 비중 ↑"
 
 
@@ -232,7 +232,7 @@ async def test_같은_선택지를_3번_이상_고르면_패턴으로_만든다(
     if 만듦:
         assert 가짜.변경 == [{
             "source": "REFINE_PATTERN", "source_ref": "CHEAPER",
-            "deltas": {"budget_fit": 0.05, "value_signal": 0.05},
+            "deltas": {"price_value": 0.1, "value_signal": 0.05},
             "text": "'더 저렴하게'를 자주 고르셔서 가격 비중 ↑",
         }]
     else:
@@ -355,19 +355,19 @@ async def test_직접_쓴_글의_이유를_고른_이유처럼_반영한다(저�
     글_읽기("TOO_EXPENSIVE")
     가짜 = 저장소(피드백=[_피드백(comment="학생이 사기엔 부담돼요")])
     await preference_apply.apply_feedback("u1", 지금)
-    assert 가짜.변경[0]["deltas"] == {"budget_fit": 0.05, "value_signal": 0.05}
+    assert 가짜.변경[0]["deltas"] == {"price_value": 0.1, "value_signal": 0.05}
     assert 가짜.변경[0]["text"] == "'직접 쓴 이유' 피드백으로 가격 비중 ↑"
     assert 가짜.반영됨 == {1}
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("글의_이유, 변화량, 문장", [
-    (["BAD_REVIEWS"], {"budget_fit": 0.05, "value_signal": 0.05, "review": 0.05},
+    (["BAD_REVIEWS"], {"price_value": 0.1, "value_signal": 0.05, "review": 0.05},
      "'너무 비싸요', '직접 쓴 이유' 피드백으로 가격, 후기 비중 ↑"),
     # 고른 이유를 글로 다시 적어도 두 번 세지 않는다
-    (["TOO_EXPENSIVE"], {"budget_fit": 0.05, "value_signal": 0.05},
+    (["TOO_EXPENSIVE"], {"price_value": 0.1, "value_signal": 0.05},
      "'너무 비싸요' 피드백으로 가격 비중 ↑"),
-    ([], {"budget_fit": 0.05, "value_signal": 0.05}, "'너무 비싸요' 피드백으로 가격 비중 ↑"),
+    ([], {"price_value": 0.1, "value_signal": 0.05}, "'너무 비싸요' 피드백으로 가격 비중 ↑"),
 ])
 async def test_고른_이유와_글의_이유를_한_건으로_합친다(저장소, 글_읽기, 글의_이유, 변화량, 문장):
     글_읽기(*글의_이유)

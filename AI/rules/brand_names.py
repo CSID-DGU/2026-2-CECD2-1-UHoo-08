@@ -157,6 +157,80 @@ BRANDS: dict[str, tuple[str, ...]] = {
     "BURT'S BEES": ("버츠비",),
     "MERZY": ("머지",),
     "ODDTYPE": ("오드타입",),
+    "TOO COOL FOR SCHOOL": ("투쿨포스쿨",),
+    "BEPLAIN": ("비플레인",),
+    "DASIQUE": ("데이지크",),
+    "PRIMERA": ("프리메라",),
+    "KISS ME": ("키스미",),
+    "COSNORI": ("코스노리",),
+    "ROUND AROUND": ("라운드어라운드",),
+    "HANYUL": ("한율",),
+    "I'M FROM": ("아임프롬",),
+    "OHUI": ("오휘",),
+    "HANSKIN": ("한스킨",),
+    "FATION": ("파티온",),
+    "MAKEPREM": ("메이크프렘",),
+    "ANESSA": ("아넷사",),
+    "URBAN DECAY": ("어반디케이",),
+    "SENKA": ("센카",),
+    "MAYBELLINE NEW YORK": ("메이블린", "메이블린뉴욕",),
+    "GIVERNY": ("지베르니",),
+    "AVENE": ("아벤느",),
+    "TWO SLASH FOUR": ("투슬래시포",),
+    "NOONI": ("누니",),
+    "TREEHUT": ("트리헛",),
+    "NEUTROGENA": ("뉴트로지나",),
+    "HATHERINE": ("해서린",),
+    "DERMA:B": ("더마비",),
+    "ILOVE": ("아이로베",),
+    "MEDITHERAPY": ("메디테라피",),
+    "GOONGBE": ("궁중비책",),
+    "MOLETTE": ("모렛",),
+    "GLINT": ("글린트",),
+    "AROCELL": ("아로셀",),
+    "JAVIN DE SEOUL": ("자빈드서울",),
+    "ATOPALM": ("아토팜",),
+    "HEART PERCENT": ("하트퍼센트",),
+    "IPKN": ("입큰",),
+    "CARE PLUS": ("케어플러스",),
+    "ESSENHERB": ("에센허브",),
+    "POND'S": ("폰즈",),
+    "DEJAVU": ("데자뷰",),
+    "EUCERIN": ("유세린",),
+    "UNPA": ("언파",),
+    "UIQ": ("유이크",),
+    "SAMPAR": ("쌍빠",),
+    "ROVECTIN": ("로벡틴",),
+    "IDEAL FOR MEN": ("아이디얼포맨",),
+    "CLARINS": ("클라랑스",),
+    "MARY&MAY": ("마리엔메이", "메리앤메이",),
+    "ARIUL": ("아리얼",),
+    "ILSO": ("일소",),
+    "EIIO": ("이아이오",),
+    "MISE EN SCENE": ("미쟝센", "미장센",),
+    "LUMIR": ("루미르",),
+    "W.LAB": ("더블유랩",),
+    "APRILSKIN": ("에이프릴스킨",),
+    "포트레": ("포트레",),
+    "LABNO": ("랩노",),
+    "DOINGWHAT": ("두잉왓",),
+    "ARITAUM": ("아리따움",),
+    "9WISHES": ("나인위시스",),
+    "ACROPASS": ("아크로패스",),
+    "I'M MEME": ("아임미미",),
+    "TOOQ": ("투크",),
+    "HOLIKA HOLIKA": ("홀리카홀리카",),
+    "HYAAH": ("히야",),
+    "FRANZ": ("프란츠",),
+    "CEZANNE": ("세잔느",),
+    "WOODBURY": ("우드버리",),
+    "자트인사이트": ("자트인사이트",),
+    "MISSHA": ("미샤",),
+    "NEOGEN": ("네오젠",),
+    "ACNES": ("아크네스",),
+    "BIODANCE": ("바이오던스",),
+    "JANE IREDALE": ("제인아이어데일",),
+    "DTRT": ("디티알티",),
 }
 
 # 브랜드 칸에 다르게 적힌 같은 브랜드
@@ -176,6 +250,23 @@ _영문_키: dict[str, str] = {
 }
 _한글_키: dict[str, str] = {
     _다듬기(이름): 브랜드 for 브랜드, 이름들 in BRANDS.items() for 이름 in 이름들
+}
+
+
+def _나눈_표기(표기: str) -> set[tuple[str, ...]]:
+    """정식 표기를 띄어 쓴 자리, 기호 자리에서 나눈 낱말들. "DR.G" 는 ("dr", "g"),
+    "I'M FROM" 은 ("im", "from") 과 ("i", "m", "from")."""
+    나눔들 = (표기.split(), re.split(r"[^0-9A-Za-z가-힣]+", 표기))
+    return {tuple(_다듬기(낱말) for 낱말 in 나눔 if _다듬기(낱말)) for 나눔 in 나눔들}
+
+
+# 여러 낱말로 쓴 영문 이름. 띄어 쓴 자리가 정식 표기의 띄어쓰기나 기호 자리와 같아야 찾는다.
+# "I love" 를 한 낱말 이름 "ILOVE" 로 붙여 읽지 않게 하려는 것이다
+_영문_낱말_키: dict[tuple[str, ...], str] = {
+    낱말들: 브랜드
+    for 표기, 브랜드 in [*((b, b) for b in BRANDS), *_다른_표기.items()]
+    for 낱말들 in _나눈_표기(표기)
+    if len(낱말들) > 1
 }
 # 긴 이름부터 본다. "바이오힐보" 를 "바이오힐" 보다 먼저 맞춘다
 _한글_긴_순 = sorted(_한글_키, key=len, reverse=True)
@@ -199,13 +290,19 @@ def label(brand: str) -> str:
 
 
 def _영문에서(낱말들: list[str]) -> str | None:
-    """이어진 낱말 한 개에서 세 개까지를 붙여 영문 이름 전체와 같은지 본다."""
-    for 길이 in (3, 2, 1):
+    """이어진 낱말이 영문 이름과 같은지 본다.
+
+    여러 낱말은 정식 표기의 띄어쓰기나 기호 자리에서 띄어 쓴 것만 본다("too cool for school",
+    "dr g"). 낱말을
+    아무렇게나 붙여 보면 "I love" 가 "ILOVE" 가 된다. 한 낱말은 붙여 쓴 이름과 견준다
+    ("toocoolforschool", "DR.G").
+    """
+    for 길이 in (4, 3, 2):
         for 시작 in range(len(낱말들) - 길이 + 1):
-            브랜드 = _영문_키.get("".join(낱말들[시작:시작 + 길이]))
+            브랜드 = _영문_낱말_키.get(tuple(낱말들[시작:시작 + 길이]))
             if 브랜드:
                 return 브랜드
-    return None
+    return next((_영문_키[낱말] for 낱말 in 낱말들 if 낱말 in _영문_키), None)
 
 
 # 이름 뒤에 붙을 수 있는 조사. "맥에서", "퓌의"

@@ -1,0 +1,174 @@
+{
+  "commit": "a7a1047",
+  "date": "2026-12-13",
+  "answers": {
+    "recognize-g-0001": {
+      "read_text": "fw ee 3D Voluming gloss 801 VANILLA 70%",
+      "brand": "fw ee",
+      "brand_en": "fw ee",
+      "brand_ko": "프위",
+      "product_name": "3D Voluming gloss",
+      "product_name_ko": "3D 볼륨잉 글로스"
+    },
+    "recognize-g-0002": {
+      "read_text": "Isntree | 719,000 ppm of onion extract | Blemish care | Protects skin barrier ONION NEWPAIR GEL CREAM 50 ml / 1.69 fl. oz.",
+      "brand": "Isntree",
+      "brand_en": "Isntree",
+      "brand_ko": "인스트리",
+      "product_name": "ONION NEWPAIR GEL CREAM",
+      "product_name_ko": "온ion 뉴페어 젤 크림"
+    },
+    "recognize-g-0003": {
+      "read_text": "MADAGASCAR CENTELLA AMPOULE Sérüm SKIN1004",
+      "brand": "SKIN1004",
+      "brand_en": "SKIN1004",
+      "brand_ko": "스킨1004",
+      "product_name": "CENTELLA AMPOULE Sérüm",
+      "product_name_ko": "센텔라 앰플 세럼"
+    },
+    "recognize-g-0004": {
+      "read_text": "MADAGASCAR CENTELLA HYALU-CICA WATER-FIT SUN SERUM SPF50+ PA++++ MADE WITH PURE CENTELLA FROM MADAGASCAR 50 ML / 1.69 FL.OZ. SKIN1004",
+      "brand": "CENTELLA",
+      "brand_en": "CENTELLA",
+      "brand_ko": "센텔라",
+      "product_name": "HYALU-CICA WATER-FIT SUN SERUM",
+      "product_name_ko": "하이알루-시카 워터핏 선 세럼"
+    },
+    "recognize-g-0005": {
+      "read_text": "Laka Laka&Co. BEAUTY IS MEANT TO BE FOR EVERYONE Fruity Glam Tint mini",
+      "brand": "Laka",
+      "brand_en": "Laka",
+      "brand_ko": "라카",
+      "product_name": "Fruity Glam Tint mini",
+      "product_name_ko": "프루티 글램 틴트 미니"
+    },
+    "recognize-g-0006": {
+      "read_text": "TIRTIR MASK FIT RED CUSHION MaskShield Enriched coverage Net Wt. 0.63 oz. (18g) 34W TOFFEE",
+      "brand": "TIRTIR",
+      "brand_en": "TIRTIR",
+      "brand_ko": "티르티르",
+      "product_name": "MASK FIT RED CUSHION",
+      "product_name_ko": "매스크 핏 레드 쿠션"
+    },
+    "recognize-g-0007": {
+      "read_text": "LANEIGE LIP SLEEPING MASK EX [BERRY] 3g",
+      "brand": "LANEIGE",
+      "brand_en": "LANEIGE",
+      "brand_ko": "라네즈",
+      "product_name": "LIP SLEEPING MASK EX [BERRY]",
+      "product_name_ko": "립 슬리핑 마스크 엑스 [베리]"
+    },
+    "recognize-g-0008": {
+      "read_text": "Dior 粉底液 FOREVER SKIN GLOW TEINT ÉCLATANT 24H* PERFECTION & HYDRATATION 24H WEAR* RADIANT FOUNDATION PERFECTION & HYDRATATION SPF 20 PA+++ 2,7 ml 0.09 FL.OZ",
+      "brand": "Dior",
+      "brand_en": "Dior",
+      "brand_ko": "디올",
+      "product_name": "FOREVER SKIN GLOW",
+      "product_name_ko": "포에버 스킨 글로우"
+    },
+    "recognize-g-0009": {
+      "read_text": "Cell Fusion C AQUATICA COOLING SUNSCREEN SPF50+ PA++++ BROAD SPECTRUM MOISTURE 50 ml 1.69 fl. oz.",
+      "brand": "Cell Fusion C",
+      "brand_en": "Cell Fusion C",
+      "brand_ko": "셀퓨전씨",
+      "product_name": "AQUATICA COOLING SUNSCREEN",
+      "product_name_ko": "아쿠아티카 쿨링 선스クリーン"
+    },
+    "recognize-g-0010": {
+      "read_text": "WONDER 세라마이드 모찌 토너 Ceramide Mochi Toner CONTAINS CERAMIDE 5,000 ppb TONYMOLY",
+      "brand": "TONYMOLY",
+      "brand_en": "TONYMOLY",
+      "brand_ko": "토니모리",
+      "product_name": "WONDER Ceramide Mochi Toner",
+      "product_name_ko": "원더 세라마이드 모찌 토너"
+    },
+    "recognize-g-0011": {
+      "read_text": "BIODERMA LABORATOIRE DERMATOLOGIQUE Sensibio H2O Solution micellaire démaquillante Make-up removing micelle solution 500 ml e 16.7 FL.OZ.",
+      "brand": "BIODERMA",
+      "brand_en": "BIODERMA",
+      "brand_ko": "비오더마",
+      "product_name": "Sensibio H2O",
+      "product_name_ko": "센시비오 H2O"
+    },
+    "recognize-g-0012": {
+      "read_text": "BURT'S BEES overnight lip treatment FOR DRY LIPS SOFTENS WITH VITAMIN E",
+      "brand": "BURT'S BEES",
+      "brand_en": "BURT'S BEES",
+      "brand_ko": "버츠비즈",
+      "product_name": "overnight lip treatment",
+      "product_name_ko": "오버나이트 립 트리트먼트"
+    },
+    "recognize-g-0013": {
+      "read_text": "Torriden DIVE IN Serum Low Molecular Hyaluronic Acid 50 ml | 1.69 fl.oz.",
+      "brand": "Torriden",
+      "brand_en": "Torriden",
+      "brand_ko": "토리덴",
+      "product_name": "DIVE IN Serum",
+      "product_name_ko": "다이브 인 세럼"
+    },
+    "recognize-g-0014": {
+      "read_text": "Anua 77+ PEACH 77 + NIACIN ANUA PEACH 77 NIACIN CONDITIONING MILK ANUA LAIT CONDITIONNEUR PÊCHE 77 NIACINE 150 ML / 5.07 FL. OZ.",
+      "brand": "Anua",
+      "brand_en": "Anua",
+      "brand_ko": "아누아",
+      "product_name": "PEACH 77 + NIACIN",
+      "product_name_ko": "피치 77 + 니아신"
+    },
+    "recognize-g-0015": {
+      "read_text": "독도토너 1025 ROUND LAB 1025 DOKDO TONER 200ml",
+      "brand": "ROUND LAB",
+      "brand_en": "ROUND LAB",
+      "brand_ko": "라운드랩",
+      "product_name": "1025 DOKDO TONER",
+      "product_name_ko": "1025 독도 토너"
+    },
+    "recognize-g-0016": {
+      "read_text": "ROUND LAB 1025 DOKDO CLEANSER",
+      "brand": "ROUND LAB",
+      "brand_en": "ROUND LAB",
+      "brand_ko": "라운드랩",
+      "product_name": "1025 DOKDO CLEANSER",
+      "product_name_ko": "1025 독도 클렌저"
+    },
+    "recognize-g-0017": {
+      "read_text": "BIRCH JUICE CLEANSER 자작나무 수분클렌저 #앰플클렌저 #촉촉세안 ROUND LAB",
+      "brand": "ROUND LAB",
+      "brand_en": "ROUND LAB",
+      "brand_ko": "라운드랩",
+      "product_name": "BIRCH JUICE CLEANSER",
+      "product_name_ko": "자작나무 수분클렌저"
+    },
+    "recognize-g-0018": {
+      "read_text": "MEDIHEAL TEATREE",
+      "brand": "MEDIHEAL",
+      "brand_en": "MEDIHEAL",
+      "brand_ko": "메디힐",
+      "product_name": "TEATREE",
+      "product_name_ko": "티트리"
+    },
+    "recognize-g-0019": {
+      "read_text": "p:rem 촉촉 보습 클렌징 밀크 A daily cleansing milk to gently cleanse the skin SAFE ME. RELIEF MOISTURE pH 5.5 ±1.0 CLEANSING MILK",
+      "brand": "p:rem",
+      "brand_en": "p:rem",
+      "brand_ko": "피렘",
+      "product_name": "촉촉 보습 클렌징 밀크",
+      "product_name_ko": "촉촉 보습 클렌징 밀크"
+    },
+    "recognize-g-0020": {
+      "read_text": "DEWYTREE Hi AMINO ALL CLEANSING MILK",
+      "brand": "DEWYTREE",
+      "brand_en": "DEWYTREE",
+      "brand_ko": "듀이트리",
+      "product_name": "Hi AMINO ALL CLEANSING MILK",
+      "product_name_ko": "하이 아미노 올 클렌징 밀크"
+    },
+    "recognize-g-0021": {
+      "read_text": "BIRCH JUICE MOISTURIZING TONER 자작나무수분토너 #수분진정 #비타히알루론산 300ml 10.14 fl. oz. ROUND LAB",
+      "brand": "ROUND LAB",
+      "brand_en": "ROUND LAB",
+      "brand_ko": "라운드랩",
+      "product_name": "BIRCH JUICE MOISTURIZING TONER",
+      "product_name_ko": "자작나무수분토너"
+    }
+  }
+}

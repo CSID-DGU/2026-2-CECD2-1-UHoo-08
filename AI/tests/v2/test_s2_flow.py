@@ -35,6 +35,17 @@ _상품 = {
     "c1": {"name": "세미매트 쿠션", "brand": "HERA", "category": "base",
            "original_price": 45000, "lowest_price": 45000, "average_score": 4.4, "review_count": 80,
            "feature_json": {"product_type": "쿠션"}},
+    "s1": {"name": "수분 선크림", "brand": "ROUNDLAB", "category": "sun",
+           "original_price": 25000, "lowest_price": 18000, "average_score": 4.7, "review_count": 700,
+           "feature_json": {"product_type": "선크림", "skin_type": "지성"}},
+    "s2": {"name": "톤업 선크림", "brand": "BEYOND", "category": "sun",
+           "original_price": 22000, "lowest_price": 20000, "average_score": 4.3, "review_count": 90,
+           "feature_json": {"product_type": "선크림", "skin_type": "건성"}},
+}
+# 카테고리마다 검색이 찾는 상품과 유사도
+_검색_결과 = {
+    "base": (("p1", 0.92), ("o1", 0.90), ("p2", 0.85), ("p3", 0.80), ("p4", 0.75)),
+    "sun": (("s1", 0.90), ("s2", 0.80)),
 }
 
 
@@ -62,8 +73,7 @@ def 바깥(monkeypatch):
 
     def match_products(vec, category, count, exclude_ids=None):
         기록["검색"].append((category, count))
-        return [{"product_id": pid, "similarity": s}
-                for pid, s in (("p1", 0.92), ("o1", 0.90), ("p2", 0.85), ("p3", 0.80), ("p4", 0.75))]
+        return [{"product_id": pid, "similarity": s} for pid, s in _검색_결과[category]]
 
     def match_reviews(vec, pid, count):
         return [{"review_id": "r", "review_text": "", "similarity": 0.8 if pid == "p1" else 0.6}]
@@ -92,6 +102,12 @@ def 바깥(monkeypatch):
                match_reviews=match_reviews, match_user_contexts=match_user_contexts)
     _가짜_모듈(monkeypatch, "db.product_reader", get_products_full=get_products_full)
     _가짜_모듈(monkeypatch, "db.trend_reader", get_trending_product_ids=lambda: {"p2"})
+    from services import job_store
+
+    async def recent_queries(user_id, **_):
+        return []
+
+    monkeypatch.setattr(job_store, "recent_queries", recent_queries)
     _가짜_모듈(monkeypatch, "agents.collaborative_agent", run_collaborative=run_collaborative)
     _가짜_모듈(monkeypatch, "services.llm",
                LLMRole=types.SimpleNamespace(WEIGHT="weight", COMPOSE="compose"),
@@ -165,3 +181,45 @@ async def test_조건_탐색_경로가_끝까지_돌아_계약을_지키는_결�
     # 가중치 보정과 이유 문장, LLM 은 두 번만 부른다
     assert sorted(바깥["LLM"]) == ["compose", "weight"]
     assert 바깥["검색"] == [("base", 60)]
+
+
+def _날씨(**값) -> list[dict]:
+    return [{"sample_count": 24, "humidity_avg": 55, "temp_avg": 20, "temp_max": 24,
+             "uv_max": 3, "pm10_avg": 30, "pm25_avg": 15, **값} for _ in range(28)]
+
+
+async def _환경_검색(monkeypatch, 날씨):
+    """요즘 날씨에 맞는 선크림을 찾는다. 관측값에서 필요한 기능을 정하는 일도 실제 코드가 한다."""
+    _가짜_모듈(monkeypatch, "db.env_reader", get_env_daily=lambda *_: 날씨)
+    처음 = _처음_상태()
+    처음["raw_query"] = "요즘 날씨에 맞는 선크림 추천해줘"
+    처음["query_spec"] = {"request_type": "SEARCH", "category": "sun", "target": "SELF",
+                        "features": {"product_type": "선크림"}, "conditions": [], "use_env": True}
+    처음["user_profile"]["region"] = "서울"
+    return await run_scenario("S2_SEARCH", 처음)
+
+
+@pytest.mark.asyncio
+async def test_환경을_묻는_검색은_환경_점수와_배지까지_이어진다(바깥, monkeypatch):
+    상태 = await _환경_검색(monkeypatch, _날씨(uv_max=8))
+    assert "env_history" in 상태["trace"]
+    assert [n["key"] for n in 상태["env_summary"]["needs"]] == ["UV_PROTECT"]
+
+    카드들 = 상태["result"]["items"]
+    assert {i["productId"] for i in 카드들} == {"s1", "s2"}
+    for 카드 in 카드들:
+        assert {b["key"]: b["score"] for b in 카드["breakdown"]}["env_fit"] == 100
+        assert [b["text"] for b in 카드["badges"] if b["type"] == "ENV"] == ["자외선이 강한 날이 많았어요"]
+
+
+@pytest.mark.asyncio
+async def test_찾는_상품과_관계없는_날씨면_환경_점수와_배지가_없다(바깥, monkeypatch):
+    """추운 날씨에는 보습이 필요하다. 선크림의 순위를 그 이유로 바꾸지 않는다."""
+    상태 = await _환경_검색(monkeypatch, _날씨(temp_avg=0, temp_max=4, uv_max=2))
+    assert "MOISTURE" in [n["key"] for n in 상태["env_summary"]["needs"]]
+
+    카드들 = 상태["result"]["items"]
+    assert 카드들
+    for 카드 in 카드들:
+        assert "env_fit" not in {b["key"] for b in 카드["breakdown"]}
+        assert "ENV" not in {b["type"] for b in 카드["badges"]}

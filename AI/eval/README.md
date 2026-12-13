@@ -97,6 +97,32 @@ eval/reports/   평가 결과
 
 **추천 결과는 순위를 맞추게 하지 않는다.** 합성 데이터에는 "정답 1위"가 사실상 없다. 대신 성질로 본다 — 보유·충돌 제품이 빠졌는지, 상위 다섯 개가 조건을 만족하는지, 피드백 뒤 순위가 올라갔는지.
 
+### 시나리오 골든셋의 난이도와 태그
+
+시나리오 골든셋(`scenario/`, 피드백 파일 제외) 레코드는 `difficulty` 를 갖는다. 값은 `easy` 또는 `hard` 이고, `python -m eval.validate` 가 검사한다. 정하는 규칙은 `eval/prompts/scenario_difficulty_v1.md` 에 있다. 평가 리포트는 난이도별 통과율과 "쉬움인데 실패" 목록을 따로 낸다.
+
+**기존 파일에 덧붙이는 예외.** 골든셋은 한 번 쓰면 고치지 않고 새 버전 파일을 만드는 것이 원칙이다. 난이도와 아래 태그는 입력과 기대를 바꾸지 않는 분류 라벨이라 `*_v1.jsonl` 같은 기존 레코드에 덧붙인다. 그래야 이전 결과와 그대로 비교된다. 기존 레코드의 `input`, `expected`, `split` 은 바꾸지 않는다.
+
+태그는 자유 문자열이라 검사하지 않는다. 리포트는 태그별 통과율을 낸다. 많이 쓰는 태그:
+
+| 태그 | 뜻 |
+| --- | --- |
+| `info_sufficient` | 카테고리나 제품 종류에 조건 1~2개가 있어 질의 정보가 충분하다 |
+| `info_ambiguous` | 질의 정보가 모호하다 |
+| `contradicts_profile` | 질의가 프로필, 보유 제품, 최근 검색과 상반된다 |
+| `scoped_brand` | 브랜드를 정해 그 안에서 찾는다 |
+| `scoped_category` | 제품 종류를 정해 그 안에서 찾는다 |
+| `refine_shrink` | 조건 수정으로 후보가 크게 줄어든다 |
+| `value_compare` | 같은 예산에서 일반 요청과 가성비 요청을 견준다 |
+
+최근 검색과 상반된 질의는 `input.recent_queries` 에 최근 검색 문장을 적는다. 평가 러너는 그 레코드를 도는 동안 최근 검색을 이 목록으로 고정한다. 적지 않으면 빈 목록이다.
+
+환경을 묻는 조건 탐색 질의는 `input.env_summary` 에 환경 요약을 적는다. 적지 않으면 실제 최근 4주 날씨를 읽어, 같은 문제가 계절에 따라 통과하기도 실패하기도 한다.
+
+**예전 문제를 새 문제로 바꿀 때.** 예전 레코드는 그대로 두고, 새 버전 파일의 레코드에 `replaces` 로 예전 레코드의 id 를 적는다. 전체(`all`)를 돌리면 예전 레코드를 빼고 새 레코드만 센다. `--version` 이나 `--only` 로 고르면 예전 레코드도 그대로 돈다. split 은 예전 레코드와 같아야 하고, `python -m eval.validate` 가 검사한다.
+
+`--version` 으로 파일 버전을 고른다(`v1`, `v2` 등, 기본 `all`). 기준선과 견줄 때 `--version v1` 을 쓴다.
+
 ### 페르소나
 
 페르소나와 보유 제품은 PreFilter 와 성분 충돌이 함께 쓴다. 필드를 통일한다.
@@ -195,6 +221,31 @@ python -m eval.run_context_eval --only compatibility             # 하나만 (co
 
 `compatibility` 는 실제 별칭 사전과 충돌 규칙(DB)을, `bundle` 은 실제 S6 경로(DB · 임베딩 · LLM)를 쓴다.
 `bundle` 은 합성 사용자가 적재돼 있어야 한다(`python -m eval.load_synthetic`).
+
+## 사진 인식 골든셋 평가
+
+제품명 면 사진 한 장이 레코드 하나다. 사진은 `eval/assets/recognize/0001_name.jpg` 처럼 번호를 붙여
+두고, 레코드는 `eval/golden/recognize/name_v1.jsonl` 에 쓴다.
+
+```json
+{"id": "recognize-g-0001", "split": "dev", "source": "real", "tags": ["en_only"],
+ "input": {"image": "eval/assets/recognize/0001_name.jpg"},
+ "expected": {"product_id": "<상품 id>"}, "check": "contains"}
+```
+
+- `tags`: `en_only`(포장에 영문만), `ko_only`, `mixed`, `not_in_master`, `hard_photo`(반사, 기울기)
+- 마스터에 없는 제품은 `expected.product_id` 를 `UNKNOWN` 으로, 태그에 `not_in_master` 를 적는다
+- 저장소가 공개라 제품만 찍는다. 얼굴, 주소, 영수증이 찍힌 사진은 넣지 않는다
+
+```bash
+python -m eval.shrink_photos ~/Downloads/*.HEIC          # 긴 변 1280px, EXIF 제거, 번호 붙이기, 줄 틀 출력
+python -m eval.run_recognize_eval --find "네오 쿠션"      # 정답 상품 id 찾기 (DB 읽기만)
+python -m eval.run_recognize_eval --live --split all --dump eval/reports/recognize_answers_v1.json --matcher ko
+python -m eval.run_recognize_eval --load eval/reports/recognize_answers_v1.json --split all --out -
+```
+
+`--live` 는 사진 모델을 실제로 부르고, `--load` 는 저장한 답으로 매칭만 다시 잰다.
+지표는 Top-1, Top-3, 후보 없음 비율(마스터에 있는 제품), 엉뚱한 후보를 낸 비율(마스터에 없는 제품)이다.
 
 ## Compose 평가 묶음
 

@@ -63,19 +63,42 @@ async def test_가격이나_비교할_기준이_없으면_예산_점수는_None�
     assert 결과 == {"p1": None, "p2": None}
 
 
-# 할인율
+# 가격 대비 가치
 
 @pytest.mark.asyncio
-async def test_할인율로_점수를_낸다():
+async def test_예산_안의_상품도_가격과_할인율로_점수가_갈린다():
+    """예산 적합 점수는 상한 안이면 모두 100점이라, 가르는 일은 이 항목이 맡는다."""
     상품들 = [
-        _상품("p1", lowest_price=30000, original_price=30000),
-        _상품("p2", lowest_price=24000, original_price=30000),
-        _상품("p3", lowest_price=12000, original_price=30000),
-        _상품("p4", lowest_price=None, original_price=30000),
-        _상품("p5", lowest_price=10000, original_price=None),
+        _상품("싼", price=24000, lowest_price=24000, original_price=24000),
+        _상품("상한", price=30000, lowest_price=30000, original_price=30000),
+        _상품("할인", price=30000, lowest_price=30000, original_price=60000),
     ]
-    결과 = await price_value(상품들, _맥락())
-    assert 결과 == {"p1": 50, "p2": 70, "p3": 100, "p4": None, "p5": None}
+    맥락 = _맥락(spec={"budget": Budget(max=30000)})
+    assert set((await budget_fit(상품들, 맥락)).values()) == {100}
+    결과 = await price_value(상품들, 맥락)
+    assert 결과 == {"싼": 85.0, "상한": 51.0, "할인": 66.0}
+
+
+@pytest.mark.asyncio
+async def test_가성비_요청이면_할인율을_더_본다():
+    상품들 = [
+        _상품("싼", price=24000, lowest_price=24000, original_price=24000),
+        _상품("할인", price=30000, lowest_price=30000, original_price=60000),
+    ]
+    결과 = await price_value(상품들, _맥락(spec={"budget": Budget(max=30000), "value_seeking": True}))
+    assert 결과["할인"] > 결과["싼"]
+
+
+@pytest.mark.asyncio
+async def test_예산이_없으면_카테고리_중앙값과_견준다():
+    상품들 = [
+        _상품("p1", price=20000, lowest_price=20000, original_price=20000),
+        _상품("p2", price=20000, lowest_price=20000, original_price=20000, category="lip"),
+        _상품("p3", price=None, lowest_price=None, original_price=None),
+    ]
+    결과 = await price_value(상품들, _맥락(category_stats={"base": {"median_price": 20000}}))
+    # 립은 중앙값이 없어 할인 점수만, p3 는 아무것도 몰라 None 이다
+    assert 결과 == {"p1": 51.0, "p2": 0.0, "p3": None}
 
 
 # 후기 일치
@@ -292,6 +315,43 @@ async def test_평점이_없는_상품의_인기는_0이다():
     assert 결과["낮음"] >= 결과["없음"]
     # 후보 모두 평점이 없어도 0 이다
     assert await popularity([_상품("없음", average_score=None)], 맥락) == {"없음": 0.0}
+
+
+@pytest.mark.asyncio
+async def test_종류가_맞아도_말한_특징이_다르면_조건_일치가_낮다():
+    """종류만 맞은 상품이 절반을 받으면 매트한 틴트를 찾을 때 글로우 틴트가 위로 온다."""
+    맥락 = _맥락(spec={"category": "lip", "features": {"product_type": "틴트", "finish": "매트"}})
+    상품들 = [
+        _상품("매트", feature_json={"product_type": "틴트", "finish": "매트"}),
+        _상품("세미매트", feature_json={"product_type": "틴트", "finish": "세미매트"}),
+        _상품("정보_없음", feature_json={"product_type": "틴트"}),
+        _상품("글로우", feature_json={"product_type": "틴트", "finish": "글로우"}),
+        _상품("종류_모름", feature_json={"finish": "매트"}),
+    ]
+    assert await query_fit(상품들, 맥락) == {
+        "매트": 100, "세미매트": 60, "정보_없음": 50, "글로우": 0, "종류_모름": 50,
+    }
+
+
+@pytest.mark.asyncio
+async def test_특징을_두_개_말하면_가장_잘_맞는_값으로_본다():
+    맥락 = _맥락(spec={"features": {"product_type": "쿠션", "finish": ["촉촉", "글로우"]}})
+    상품들 = [
+        _상품(마무리, feature_json={"product_type": "쿠션", "finish": 마무리})
+        for 마무리 in ("촉촉", "글로우", "세미매트", "매트")
+    ]
+    assert await query_fit(상품들, 맥락) == {"촉촉": 100, "글로우": 100, "세미매트": 0, "매트": 0}
+
+
+@pytest.mark.asyncio
+async def test_상품에도_값이_여럿인_특징은_원하는_것이_들어_있는_비율이다():
+    맥락 = _맥락(spec={"features": {"skin_concern": ["보습", "진정"]}})
+    상품들 = [
+        _상품("둘_다", feature_json={"skin_concern": ["진정", "보습", "미백"]}),
+        _상품("하나", feature_json={"skin_concern": ["보습"]}),
+        _상품("없음", feature_json={"skin_concern": ["주름"]}),
+    ]
+    assert await query_fit(상품들, 맥락) == {"둘_다": 100, "하나": 50, "없음": 0}
 
 
 @pytest.mark.asyncio

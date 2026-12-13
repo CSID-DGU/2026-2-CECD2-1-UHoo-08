@@ -49,7 +49,11 @@ def must_exclude_reason(기대: dict[str, str], 결과: dict, 메타: dict) -> J
 
 
 def top5_all(기대: dict[str, Any], 결과: dict, 메타: dict) -> Judgement:
-    """상위 5개가 모두 카테고리, 가격 상한, 제품 종류를 만족한다. 결과가 비면 실패다."""
+    """상위 5개가 모두 카테고리, 가격 상한, 제품 종류, 특징을 만족한다. 결과가 비면 실패다.
+
+    features 는 {특징 키: 값}이다. 상품 feature_json 의 그 키에 값이 들어 있어야 한다.
+    값을 목록으로 적으면 하나라도 들어 있으면 된다. 그 키가 없는 상품은 어긴 것으로 본다.
+    """
     상위 = _상위(결과)
     if not 상위:
         return False, "결과 카드가 없다"
@@ -67,7 +71,22 @@ def top5_all(기대: dict[str, Any], 결과: dict, 메타: dict) -> Judgement:
             # 종류를 모르는 상품도 어긴 것으로 본다. 필터는 남기지만 순위가 낮아져야 한다
             if not matches(기대["product_type"], 종류들, 기대.get("category")):
                 어긴.append(f"{pid} 제품 종류 {특징.get('product_type')}")
+        for 키, 값 in (기대.get("features") or {}).items():
+            if not has_feature((정보.get("feature_json") or {}).get(키), 값):
+                어긴.append(f"{pid} {키} {(정보.get('feature_json') or {}).get(키)}")
     return (not 어긴, ", ".join(어긴))
+
+
+def has_feature(상품_값: Any, 기대_값: Any) -> bool:
+    """상품 특징 값에 기대 값이 들어 있는지. 둘 다 글자나 글자 목록이고, 기대 값이 목록이면 하나라도.
+
+    "촉촉" 은 "촉촉함" 에도 들어 있다고 본다. 특징 값은 상품마다 표기가 조금씩 다르다.
+    """
+    if 상품_값 is None:
+        return False
+    상품_글 = [str(x) for x in 상품_값] if isinstance(상품_값, list) else [str(상품_값)]
+    기대_글 = [str(x) for x in 기대_값] if isinstance(기대_값, list) else [str(기대_값)]
+    return any(기대 in 글 for 기대 in 기대_글 for 글 in 상품_글)
 
 
 def _첫_항목들(결과: dict) -> set[str] | None:

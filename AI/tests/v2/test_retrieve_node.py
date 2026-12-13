@@ -9,7 +9,7 @@ import types
 import pytest
 
 from graph.nodes import retrieve as 노드
-from services import product_meta, search_text
+from services import job_store, product_meta, search_text
 
 
 @pytest.fixture
@@ -19,8 +19,9 @@ def 대역(monkeypatch):
     임베딩은 문장을 그대로 담은 벡터처럼 다룬다. 상품 검색은 (문장, 카테고리)마다
     정해 둔 결과를 돌려준다.
     """
-    def 세우기(검색표: dict | None = None, 메타: dict | None = None, 맥락_벡터=None):
-        기록: dict = {"임베딩": [], "검색": [], "맥락": []}
+    def 세우기(검색표: dict | None = None, 메타: dict | None = None, 맥락_벡터=None,
+               최근: tuple[str, ...] = ()):
+        기록: dict = {"임베딩": [], "검색": [], "맥락": [], "최근": []}
         검색표 = 검색표 or {}
         메타 = 메타 or {}
 
@@ -40,9 +41,14 @@ def 대역(monkeypatch):
         async def ensure(있던, ids):
             return {**있던, **{pid: 메타[pid] for pid in ids if pid in 메타}}
 
+        async def recent_queries(user_id, *, exclude_job_id=None, limit=3, days=30):
+            기록["최근"].append((user_id, exclude_job_id))
+            return list(최근)
+
         monkeypatch.setattr(search_text, "embed", embed)
         monkeypatch.setattr(search_text, "query_vector", query_vector)
         monkeypatch.setattr(product_meta, "ensure", ensure)
+        monkeypatch.setattr(job_store, "recent_queries", recent_queries)
         모듈 = types.SimpleNamespace(match_products=match_products)
         import db
         monkeypatch.setitem(sys.modules, "db.vector_search", 모듈)
@@ -91,7 +97,7 @@ async def test_찾은_후보에_예산_필터를_건다(대역):
 async def test_검색할_말이_없으면_후보_없이_넘긴다(대역):
     기록 = 대역()
     나옴 = await 노드.retrieve({"scenario": "S2_SEARCH", "raw_query": ""})
-    assert 나옴 == {"candidates": [], "intent_vector": None}
+    assert 나옴 == {"candidates": [], "intent_vector": None, "history_vector": None}
     assert 기록["검색"] == []
 
 
@@ -119,7 +125,9 @@ async def test_환경을_쓰지_않는_요청이면_환경_조건을_더하지_�
 
 @pytest.mark.asyncio
 async def test_조건_수정_재정렬은_새로_찾지_않고_이전_후보를_거른다(대역, monkeypatch):
+    """남은 후보가 충분하면 새로 찾지 않는다."""
     monkeypatch.setattr(노드, "채울_수", 1)
+    monkeypatch.setattr(노드, "재검색_기준", 1)
     기록 = 대역(메타={**_메타("p1", price=40000), **_메타("p2")})
     나옴 = await 노드.retrieve({
         "scenario": "S7_REFINE", "refine_mode": "RERANK", "raw_query": "더 저렴한 걸로",
@@ -130,6 +138,7 @@ async def test_조건_수정_재정렬은_새로_찾지_않고_이전_후보를_
     assert 기록["검색"] == []
     assert 나옴["candidates"] == [{"product_id": "p2", "source": "rerank", "similarity": 0.8}]
     assert 나옴["intent_vector"] == ["더 저렴한 걸로"]
+    assert 나옴["refine_fallback"] is False
 
 
 def _재정렬_요청(상한, *후보_ids):
@@ -145,6 +154,7 @@ def _재정렬_요청(상한, *후보_ids):
 @pytest.mark.asyncio
 async def test_조건_수정에서_예산을_지킨_후보가_없으면_예산_밖_저렴한_순으로_채운다(대역, monkeypatch):
     monkeypatch.setattr(노드, "채울_수", 2)
+    monkeypatch.setattr(노드, "재검색_기준", 0)
     쿠션 = {"feature_json": {"product_type": "쿠션"}}
     기록 = 대역(
         {("더 저렴한 걸로 쿠션 제품.", "base"): _찾은(("비싼", 0.9), ("중간", 0.8), ("싼", 0.7))},
@@ -191,6 +201,7 @@ async def test_새로_찾은_예산_안_상품은_채운_것으로_세지_않는
 @pytest.mark.asyncio
 async def test_재정렬은_이전에_단_예산_밖_표시를_지우고_다시_판단한다(대역, monkeypatch):
     monkeypatch.setattr(노드, "채울_수", 1)
+    monkeypatch.setattr(노드, "재검색_기준", 0)
     대역(메타=_메타("p1", price=20000))
     요청 = _재정렬_요청(30000)
     요청["query_spec"]["features"] = {}
@@ -199,6 +210,110 @@ async def test_재정렬은_이전에_단_예산_밖_표시를_지우고_다시_
     나옴 = await 노드.retrieve(요청)
     assert 나옴["candidates"] == [{"product_id": "p1", "source": "rerank", "similarity": 0.9}]
     assert 나옴["budget_overflow"] is None
+
+
+def _제외_재정렬(이전_ids, 상한=30000):
+    """예산을 낮추고 제외 성분을 더한 조건 수정. 이전 후보는 유사도가 높은 순이다."""
+    return {
+        "scenario": "S7_REFINE", "refine_mode": "RERANK", "raw_query": "향료 없는 걸로",
+        "query_spec": {"request_type": "REFINE", "category": "base", "budget": {"max": 상한},
+                       "exclude_ingredients": ["향료"]},
+        "candidates": [{"product_id": pid, "source": "retrieve", "similarity": 0.9 - i / 100}
+                       for i, pid in enumerate(이전_ids)],
+    }
+
+
+_재검색_문장 = ("향료 없는 걸로", "base")
+
+
+def _성분_두기(monkeypatch, 표: dict[str, list[str]]):
+    """상품마다 성분을 정해 둔다. 표에 없는 상품은 성분이 없다."""
+    async def load_product_ingredients(ids):
+        return {pid: 표.get(pid, []) for pid in ids}
+
+    import services
+    모듈 = types.SimpleNamespace(load_product_ingredients=load_product_ingredients)
+    monkeypatch.setitem(sys.modules, "services.ingredient_store", 모듈)
+    monkeypatch.setattr(services, "ingredient_store", 모듈, raising=False)
+
+
+@pytest.mark.asyncio
+async def test_재정렬에서_후보가_모자라면_새로_찾아_합치고_이전_후보를_앞에_둔다(대역, monkeypatch):
+    monkeypatch.setattr(노드, "채울_수", 0)
+    이전 = [f"이전{i}" for i in range(8)]
+    _성분_두기(monkeypatch, {f"이전{i}": ["향료"] for i in range(4)})  # 이전 후보 넷이 빠져 넷이 남는다
+    기록 = 대역(
+        {_재검색_문장: _찾은(("이전5", 0.95), ("새1", 0.86), ("새2", 0.8), ("새3", 0.5))},
+        _메타(*이전, "새1", "새2", "새3"),
+    )
+    나옴 = await 노드.retrieve(_제외_재정렬(이전))
+
+    assert 기록["검색"] == [(*_재검색_문장, 노드.기본_검색_수)]
+    아이디 = [후보["product_id"] for 후보 in 나옴["candidates"]]
+    assert 아이디 == ["이전4", "이전5", "이전6", "이전7", "새1", "새2", "새3"]
+    assert len(set(아이디)) == len(아이디)  # 이전 후보를 다시 찾아도 한 번만 넣는다
+    출처 = {후보["product_id"]: (후보["source"], 후보["similarity"]) for 후보 in 나옴["candidates"]}
+    assert 출처["이전4"] == ("rerank", 0.86)  # 가산은 정렬에만 쓰고 유사도는 그대로 둔다
+    assert 출처["새1"] == ("retrieve", 0.86)
+    assert 나옴["refine_fallback"] is True
+
+
+@pytest.mark.asyncio
+async def test_새_후보가_많고_유사도가_높아도_이전_후보는_자리를_지킨다(대역, monkeypatch):
+    monkeypatch.setattr(노드, "채울_수", 0)
+    이전 = [f"이전{i}" for i in range(8)]
+    _성분_두기(monkeypatch, {f"이전{i}": ["향료"] for i in range(4)})
+    새로 = [f"새{i}" for i in range(노드.기본_남길_수)]
+    대역({_재검색_문장: _찾은(*((pid, 0.95) for pid in 새로))}, _메타(*이전, *새로))
+    나옴 = await 노드.retrieve(_제외_재정렬(이전))
+
+    아이디 = [후보["product_id"] for 후보 in 나옴["candidates"]]
+    assert len(아이디) == 노드.기본_남길_수
+    assert 아이디[:4] == ["이전4", "이전5", "이전6", "이전7"]
+    assert 아이디[4:] == 새로[: 노드.기본_남길_수 - 4]
+
+
+@pytest.mark.asyncio
+async def test_재정렬에서_후보가_충분하면_새로_찾지_않는다(대역, monkeypatch):
+    monkeypatch.setattr(노드, "채울_수", 0)
+    이전 = [f"이전{i}" for i in range(14)]
+    _성분_두기(monkeypatch, {"이전0": ["향료"], "이전1": ["향료"]})  # 열둘이 남는다
+    기록 = 대역(메타=_메타(*이전))
+    나옴 = await 노드.retrieve(_제외_재정렬(이전))
+    assert 기록["검색"] == []
+    assert len(나옴["candidates"]) == 12
+    assert 나옴["refine_fallback"] is False
+
+
+@pytest.mark.asyncio
+async def test_새로_찾은_후보도_예산과_제외_성분을_지킨다(대역, monkeypatch):
+    monkeypatch.setattr(노드, "채울_수", 0)
+    _성분_두기(monkeypatch, {"향료_든": ["향료"]})
+    대역(
+        {_재검색_문장: _찾은(("비싼", 0.9), ("향료_든", 0.85), ("맞는", 0.8))},
+        {**_메타("이전"), **_메타("비싼", price=40000), **_메타("향료_든"), **_메타("맞는")},
+    )
+    나옴 = await 노드.retrieve(_제외_재정렬(["이전"]))
+    assert [후보["product_id"] for 후보 in 나옴["candidates"]] == ["이전", "맞는"]
+
+
+@pytest.mark.asyncio
+async def test_새_후보까지_모자라면_그다음에_예산_밖으로_채운다(대역, monkeypatch):
+    """재검색으로 예산 안 후보가 생기면 그만큼 예산 밖 상품을 덜 채운다."""
+    monkeypatch.setattr(노드, "채울_수", 3)
+    쿠션 = {"feature_json": {"product_type": "쿠션"}}
+    기록 = 대역(
+        {("더 저렴한 걸로 쿠션 제품.", "base"): _찾은(("새_안", 0.9), ("밖", 0.8), ("더_밖", 0.7))},
+        {**_메타("이전", price=18000, **쿠션), **_메타("새_안", price=15000, **쿠션),
+         **_메타("밖", price=30000, **쿠션), **_메타("더_밖", price=35000, **쿠션)},
+    )
+    나옴 = await 노드.retrieve(_재정렬_요청(19000, "이전"))
+    assert [검색[2] for 검색 in 기록["검색"]] == [노드.기본_검색_수, 노드.채울_검색_수]
+    assert [(후보["product_id"], 후보.get("over_budget")) for 후보 in 나옴["candidates"]] == [
+        ("이전", None), ("새_안", None), ("밖", True),
+    ]
+    assert 나옴["refine_fallback"] is True
+    assert 나옴["budget_overflow"] == {"budget_max": 19000, "within": 2, "filled": 1}
 
 
 @pytest.mark.asyncio
@@ -300,7 +415,7 @@ async def test_홈에서_모두_덮였으면_빈_후보다(대역):
         "env_summary": {"needs": [{"key": "UV_PROTECT", "conditions": ["선크림"]}]},
         "env_conditions": [{"key": "UV_PROTECT", "covered": True}],
     })
-    assert 나옴 == {"candidates": [], "intent_vector": None}
+    assert 나옴 == {"candidates": [], "intent_vector": None, "history_vector": None}
     assert 기록["검색"] == []
 
 
@@ -469,3 +584,65 @@ async def test_되살린_브랜드가_예산을_넘으면_예산_안의_다른_�
 
     assert 나옴["brand_fallback"] == "HERA"
     assert 나옴["candidates"][0]["product_id"] == "p2"
+
+
+@pytest.mark.asyncio
+async def test_최근_검색은_이력_벡터로만_쓰고_후보를_찾는_데는_쓰지_않는다(대역):
+    """매트 쿠션을 찾던 사람이 촉촉한 쿠션을 물어도 검색 문장에 매트가 섞이지 않는다."""
+    기록 = 대역({("촉촉한 쿠션", "base"): _찾은(("p1", 0.9))}, _메타("p1"),
+                최근=("매트 쿠션", "매트한 쿠션 추천"))
+    나옴 = await 노드.retrieve({
+        "scenario": "S2_SEARCH", "raw_query": "촉촉한 쿠션", "user_id": "u1", "job_id": "j9",
+        "query_spec": {"request_type": "SEARCH", "category": "base", "target": "SELF"},
+    })
+    assert 기록["검색"] == [("촉촉한 쿠션", "base", 노드.기본_검색_수)]
+    assert all("매트" not in 문장 for 문장, _ in 기록["맥락"])
+    assert 기록["최근"] == [("u1", "j9")]
+    assert 나옴["history_vector"] == ["매트 쿠션 매트한 쿠션 추천"]
+    assert 나옴["intent_vector"] == ["촉촉한 쿠션"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("기준", ["OTHER", "POPULAR"])
+async def test_본인_기준이_아니면_이력_벡터가_없다(대역, 기준):
+    기록 = 대역(최근=("매트 쿠션",))
+    나옴 = await 노드.retrieve({
+        "scenario": "S2_SEARCH", "raw_query": "쿠션", "user_id": "u1",
+        "query_spec": {"request_type": "SEARCH", "target": 기준},
+    })
+    assert 나옴["history_vector"] is None
+    assert 기록["최근"] == []
+
+
+@pytest.mark.asyncio
+async def test_최근_검색이_없거나_사용자가_없으면_이력_벡터가_없다(대역):
+    기록 = 대역()
+    나옴 = await 노드.retrieve({"scenario": "S2_SEARCH", "raw_query": "쿠션", "user_id": "u1"})
+    assert 나옴["history_vector"] is None and 기록["최근"] == [("u1", None)]
+
+    기록 = 대역(최근=("매트 쿠션",))
+    나옴 = await 노드.retrieve({"scenario": "S2_SEARCH", "raw_query": "쿠션"})
+    assert 나옴["history_vector"] is None and 기록["최근"] == []
+
+
+@pytest.mark.asyncio
+async def test_재정렬도_이력_벡터를_만든다(대역):
+    대역(메타=_메타("p1"), 최근=("매트 쿠션",))
+    나옴 = await 노드.retrieve({
+        "scenario": "S7_REFINE", "refine_mode": "RERANK", "raw_query": "더 촉촉하게",
+        "user_id": "u1", "query_spec": {"request_type": "REFINE"},
+        "candidates": [{"product_id": "p1", "source": "retrieve", "similarity": 0.9}],
+    })
+    assert 나옴["history_vector"] == ["매트 쿠션"]
+
+
+@pytest.mark.asyncio
+async def test_예산_세트와_홈은_이력_벡터를_쓰지_않는다(대역):
+    기록 = 대역(최근=("매트 쿠션",))
+    칸 = await 노드.retrieve({
+        "scenario": "S6_BUNDLE", "raw_query": "5만원 세트", "user_id": "u1",
+        "budget_plan": [{"slot_key": "a", "category": "base", "product_type": "쿠션"}],
+    })
+    홈 = await 노드.retrieve({"scenario": "HOME_ENV", "user_id": "u1"})
+    assert 칸["history_vector"] is None and 홈["history_vector"] is None
+    assert 기록["최근"] == []

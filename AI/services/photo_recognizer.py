@@ -141,6 +141,14 @@ async def _모델에_묻기(system: str, user: str, 사진: bytes, llm: Any) -> 
     return 답
 
 
+async def read_name(photo: bytes, *, llm: Any = None) -> dict:
+    """제품명 면 사진에서 모델이 읽은 값을 그대로 돌려준다. 상품 목록과 견주지 않는다.
+
+    사진 인식 평가가 모델의 답을 저장해 두고, 매칭 규칙만 바꿔 다시 잴 때 쓴다.
+    """
+    return await _모델에_묻기(NAME_FACE_SYSTEM, NAME_FACE_USER, photo, llm)
+
+
 async def recognize_name(photo: bytes, *, llm: Any = None) -> tuple[list[name_matching.Candidate], dict]:
     """제품명 면 사진에서 상품 후보를 찾는다. 후보와 인식 원본을 돌려준다.
 
@@ -150,7 +158,7 @@ async def recognize_name(photo: bytes, *, llm: Any = None) -> tuple[list[name_ma
 
     # 모델이 읽는 동안 상품 목록을 읽어 둔다
     답, 상품들 = await asyncio.gather(
-        _모델에_묻기(NAME_FACE_SYSTEM, NAME_FACE_USER, photo, llm),
+        read_name(photo, llm=llm),
         asyncio.to_thread(list_products_meta),
     )
     후보들 = name_matching.match(답, 상품들)
@@ -161,6 +169,11 @@ async def recognize_name(photo: bytes, *, llm: Any = None) -> tuple[list[name_ma
 
     원본: dict[str, Any] = {"readText": _읽은_글자(답)}
     원본.update({이름: _원본_값(답.get(키)) for 키, 이름 in _이름_원본_키.items()})
+    # 후보마다 이름을 영문, 한글 중 어느 쪽으로 견줘 맞혔는지. 등록된 제품과 견줘 어느 비교가
+    # 실제로 맞혔는지 잰다
+    원본["candidates"] = [
+        {"productId": 후보.product["id"], "matchedBy": 후보.matched_by} for 후보 in 후보들
+    ]
     return 후보들, 원본
 
 

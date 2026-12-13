@@ -253,10 +253,49 @@ async def test_목록에_없는_종류는_문장_조건으로_옮긴다(LLM세�
 
 @pytest.mark.asyncio
 async def test_카테고리에_맞지_않는_종류도_문장_조건으로_옮긴다(LLM세우기):
+    """질의에 없는 종류라 카테고리를 바꿀 근거가 없다."""
     LLM세우기([_종류_응답("skincare", "쿠션")])
-    spec = (await 모듈.normalize({"raw_query": "쿠션"}))["query_spec"]
+    spec = (await 모듈.normalize({"raw_query": "촉촉한 거"}))["query_spec"]
+    assert spec["category"] == "skincare"
     assert "product_type" not in spec["features"]
     assert spec["conditions"] == ["쿠션"]
+
+
+@pytest.mark.asyncio
+async def test_질의에_쓴_종류와_카테고리가_어긋나면_카테고리를_바로잡는다(LLM세우기):
+    """틀린 카테고리로 거르면 피부 고민까지 버려지므로, 특징도 남아야 한다."""
+    LLM세우기([{"request_type": "SEARCH", "category": "eye",
+               "features": {"product_type": "아이크림", "skin_concern": ["탄력"]}}])
+    spec = (await 모듈.normalize({"raw_query": "탄력에 좋은 아이크림"}))["query_spec"]
+    assert spec["category"] == "skincare"
+    assert spec["features"] == {"product_type": "아이크림", "skin_concern": ["탄력"]}
+    assert spec["conditions"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("답, 카테고리", [("아이크림이요", "skincare"), ("눈에 바를 거요", "eye")])
+async def test_되묻기_답에_쓴_종류로도_바로잡지만_되물은_질문은_보지_않는다(LLM세우기, 답, 카테고리):
+    LLM세우기([_종류_응답("eye", "아이크림")])
+    spec = (await 모듈.normalize({
+        "raw_query": "추천해줘", "clarify_question": "아이크림을 찾으세요?", "clarify_answer": 답,
+    }))["query_spec"]
+    assert spec["category"] == 카테고리
+
+
+@pytest.mark.asyncio
+async def test_세트_단계도_단계_이름에_맞춰_카테고리를_바로잡는다(LLM세우기):
+    LLM세우기([{
+        "request_type": "BUNDLE", "category": "skincare",
+        "budget": {"max": None, "total": 100000},
+        "bundle_steps": [
+            {"category": "eye", "product_type": "아이크림", "label": "아이크림"},
+            {"category": "eye", "product_type": "아이섀도", "label": "섀도"},
+        ],
+    }])
+    spec = (await 모듈.normalize({"raw_query": "10만원으로 아이크림, 섀도"}))["query_spec"]
+    assert [(단계["category"], 단계["product_type"]) for 단계 in spec["bundle_steps"]] == [
+        ("skincare", "아이크림"), ("eye", "아이섀도"),
+    ]
 
 
 @pytest.mark.asyncio
