@@ -171,7 +171,9 @@ def _영문인가(글: Any) -> bool:
     """영문 글자가 한글 글자보다 많은 글인가. 포장에서 읽은 이름이 영문 이름인지 가린다."""
     if not isinstance(글, str):
         return False
-    영문 = sum("a" <= 자 <= "z" for 자 in 글.lower())
+    # 전각 영문("ＮＥＯ")과 자모로 풀어 쓴 한글도 세도록 먼저 모양을 맞춘다
+    글 = unicodedata.normalize("NFKC", 글).lower()
+    영문 = sum("a" <= 자 <= "z" for 자 in 글)
     한글 = sum("가" <= 자 <= "힣" for 자 in 글)
     return 영문 >= 2 and 영문 > 한글
 

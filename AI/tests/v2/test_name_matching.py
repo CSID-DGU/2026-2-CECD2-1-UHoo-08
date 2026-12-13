@@ -3,6 +3,8 @@
 사용자가 후보 중에서 고르므로 맞는 상품이 후보에 들어야 한다. 목록에 없는 제품을
 비슷한 제품으로 억지로 맞히면 다른 제품을 등록하게 된다.
 """
+import unicodedata
+
 import pytest
 
 from rules import name_matching
@@ -249,6 +251,7 @@ def test_영문_비교를_끄면_예전과_같다():
     "LANEIGE NEO CUSHION MUI",      # 앞에 브랜드가 붙음
     "Neo Cushion Mui (15g)",        # 대소문자, 괄호
     "NEO-CUSHION MUI",              # 기호
+    "ＮＥＯ　ＣＵＳＨＩＯＮ　ＭＵＩ",      # 전각
 ])
 def test_영문_이름을_다듬어_견준다(읽은_이름):
     후보 = _영문_고르기(brand="LANEIGE", product_name=읽은_이름)[0]
@@ -294,3 +297,5 @@ def test_한글로_읽은_이름은_영문_비교에_쓰지_않는다():
     assert name_matching._영문인가("NEO CUSHION 뮤이")
     assert not name_matching._영문인가("네오 쿠션 MUI")
     assert not name_matching._영문인가("15")
+    # 자모로 풀어 쓴 한글(NFD)도 한글로 센다
+    assert not name_matching._영문인가(unicodedata.normalize("NFD", "네오 쿠션 MUI"))
