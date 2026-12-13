@@ -17,7 +17,7 @@
 
     brand             포장에 적힌 브랜드. 영문이 있으면 영문
     brand_en          포장에 영문으로 적힌 브랜드
-    brand_ko          포장에 한글로 적힌 브랜드
+    brand_ko          한국에서 부르는 브랜드 이름. 포장에 없어도 받는다
     product_name      포장에 적힌 제품 이름. 영문이 있으면 영문
     product_name_ko   포장에 한글로 적힌 제품 이름
 

@@ -22,10 +22,22 @@ def test_제품명_면_프롬프트가_규칙이_읽는_키를_모두_받는다(
     assert f'"{키}"' in NAME_FACE_SYSTEM
 
 
-def test_한글_표기는_포장에_한글이_있을_때만_받는다():
+def test_제품_이름의_한글_표기는_포장에_한글이_있을_때만_받는다():
     """영문을 한글로 옮긴 이름을 받으면 옮기는 방법에 따라 매칭이 달라진다."""
-    assert "brand_ko, product_name_ko: 포장에 한글로 적혀 있을 때만" in NAME_FACE_SYSTEM
+    assert "- product_name_ko: 포장에 한글로 적혀 있을 때만" in NAME_FACE_SYSTEM
     assert "소리 나는 대로" not in NAME_FACE_SYSTEM
+
+
+def test_브랜드의_한글_표기는_포장에_없어도_받는다():
+    """한글 브랜드를 모르면 상품 이름 앞의 브랜드를 떼지 못해, 브랜드가 붙지 않은 다른 상품이 앞선다."""
+    assert "영문만 있으면 한국에서 부르는 이름을 적고" in NAME_FACE_SYSTEM
+    상품 = [
+        {"id": "cleanser", "brand": "ROUND LAB", "name": "라운드랩 자작나무 수분 클렌저"},
+        {"id": "cream", "brand": "ROUND LAB", "name": "자작나무 수분크림"},
+    ]
+    답 = {"brand": "ROUND LAB", "product_name_ko": "자작나무 수분클렌저"}
+    assert name_matching.match(답, 상품)[0].product["id"] == "cream"
+    assert name_matching.match({**답, "brand_ko": "라운드랩"}, 상품)[0].product["id"] == "cleanser"
 
 
 @pytest.mark.parametrize("키", [
@@ -40,7 +52,7 @@ def test_프롬프트의_예시_답을_규칙이_읽는다():
     상품 = [{"id": "p1", "brand": "LANEIGE", "name": "라네즈 네오 쿠션 매트", "name_en": "NEO CUSHION MATTE"}]
     for 한글_이름 in (None, "네오 쿠션 매트"):     # 포장에 영문만 있을 때, 한글도 있을 때
         후보 = name_matching.match({
-            "brand": "LANEIGE", "brand_en": "LANEIGE", "brand_ko": None,
+            "brand": "LANEIGE", "brand_en": "LANEIGE", "brand_ko": "라네즈",
             "product_name": "NEO CUSHION MATTE", "product_name_ko": 한글_이름,
         }, 상품)
         assert 후보[0].confidence == 1.0
