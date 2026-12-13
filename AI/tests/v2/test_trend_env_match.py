@@ -33,8 +33,17 @@ def test_상위_순위_밖은_뺀다():
     assert "p04" not in 고른 and "p24" in 고른
 
 
-def test_지수가_비어_있으면_0으로_본다():
-    assert trend_reader.rank_trending([_행("p1", None, 3), _행("p2", None, None)]) == {"p1"}
+def test_마지막_순위와_지수가_같은_상품은_모두_고른다():
+    행들 = [_행("a", 9.0, 5), _행("b", 4.0, 5), _행("c", 4.0, 5), _행("d", 4.0, 2), _행("e", 3.0, 5)]
+    # 2위와 지수가 같은 c 도 고른다. d 는 지수가 같아도 언급이 모자란다
+    assert trend_reader.rank_trending(행들, top_n=2) == {"a", "b", "c"}
+
+
+def test_지수가_비어_있으면_0으로_보고_고르지_않는다():
+    """상위 순위를 다 채우지 못해도 지수가 0 인 상품으로 채우지 않는다."""
+    행들 = [_행("p1", 2.0, 3), _행("p2", None, 3), _행("p3", 0.0, 9), _행("p4", None, None)]
+    assert trend_reader.rank_trending(행들) == {"p1"}
+    assert trend_reader.rank_trending(행들[1:]) == set()
 
 
 def test_테이블이_비어_있으면_빈_집합이다():
