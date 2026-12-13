@@ -96,7 +96,9 @@ def test_전체를_30개씩_묶어_묻고_저장한다(가짜DB):
     assert sorted(len(묶음) for 묶음 in 모델.받은) == [15, 30, 30]
     assert 나온.stats["asked"] == 75 and 나온.stats["translated"] == 75
     assert 나온.stats["saved"] == 75 and 나온.stats["left_null"] == 0
-    assert 가짜DB[0]["p0000"] == "PRODUCT 1"
+    # 묶음은 동시에 저장되어 순서가 정해져 있지 않다. 합쳐서 상품 id 로 본다
+    저장된 = {아이디: 이름 for 묶음 in 가짜DB for 아이디, 이름 in 묶음.items()}
+    assert len(저장된) == 75 and 저장된["p0000"] == "PRODUCT 1"
     assert 나온.samples == []  # 저장하는 실행에서는 예시를 모으지 않는다
 
 
@@ -128,15 +130,13 @@ def test_통째로_실패한_묶음은_한_번만_다시_묻는다(가짜DB):
 
 
 def test_저장_실패는_세고_다른_묶음은_계속한다(가짜DB, monkeypatch):
-    차례 = {"수": 0}
-
-    def 가끔_실패(names):
-        차례["수"] += 1
-        if 차례["수"] == 1:
+    def 첫_묶음만_실패(names):
+        # 저장 순서는 정해져 있지 않으므로 몇 번째 호출인지가 아니라 든 상품으로 고른다
+        if "p0000" in names:
             raise ConnectionError("끊김")
         return len(names)
 
-    monkeypatch.setattr(product_store, "set_name_en", 가끔_실패)
+    monkeypatch.setattr(product_store, "set_name_en", 첫_묶음만_실패)
     나온 = asyncio.run(작업.run(llm=가짜모델(), limit=60))
 
     assert 나온.stats["write_failed"] == 30 and 나온.stats["saved"] == 30
