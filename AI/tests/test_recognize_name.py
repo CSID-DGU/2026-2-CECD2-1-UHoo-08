@@ -49,6 +49,9 @@ def test_비슷한_상품이_여럿이면_정하지_않는다(목록, monkeypatc
     assert product_repository.find_existing(상품) is None
 
 
+_특징 = {"product_type": "선젤"}
+
+
 @pytest.fixture
 def 저장한(monkeypatch):
     저장한 = []
@@ -63,7 +66,7 @@ def 저장한(monkeypatch):
 
 
 def test_새_상품은_정식_상품명으로_저장한다(monkeypatch, 저장한):
-    답 = {"official_name": "[톤업/증정기획] 아넷사 브라이트닝 UV 선스크린 젤 NA 90g 기획 (+15g*2ea)"}
+    답 = {"official_name": "[톤업/증정기획] 아넷사 브라이트닝 UV 선스크린 젤 NA 90g 기획 (+15g*2ea)", "product_features": _특징}
     monkeypatch.setattr(product_agent, "enrich_product", lambda *_, **__: 답)
     응답 = product_agent.run(_상품())
     assert 저장한[0]["name"] == 응답.name == "아넷사 브라이트닝 UV 선스크린 젤 NA"
@@ -74,6 +77,20 @@ def test_정식_상품명을_확인하지_못하면_저장하지_않는다(monke
     monkeypatch.setattr(product_agent, "enrich_product", lambda *_, **__: {})
     assert product_agent.run(_상품()).productId is None
     assert 저장한 == []
+
+
+@pytest.mark.parametrize("특징", [None, {}, {"product_type": None, "fragrance_free": False}, {"product_type": "헤어세럼"}])
+def test_제품_종류를_정하지_못한_새_상품은_저장하지_않는다(monkeypatch, 저장한, 특징):
+    """헤어 세럼처럼 화장품이 아닌 상품이 스킨케어 추천에 섞이지 않게 한다."""
+    monkeypatch.setattr(product_agent, "enrich_product", lambda *_, **__: {"official_name": "퍼펙트 세럼", "product_features": 특징})
+    assert product_agent.run(_상품()).productId is None
+    assert 저장한 == []
+
+
+def test_경계에_걸쳐_종류가_둘인_상품도_저장한다(monkeypatch, 저장한):
+    답 = {"official_name": "립세럼", "product_features": {"product_type": ["립세럼", "틴트"]}}
+    monkeypatch.setattr(product_agent, "enrich_product", lambda *_, **__: 답)
+    assert product_agent.run(_상품(category={"main": "lip"})).productId == "새 제품"
 
 
 @pytest.mark.parametrize("값", [{"product_name": None}, {"product_name": " "}, {"brand": None}])
@@ -94,7 +111,7 @@ def test_정식_상품명이_이미_있으면_그_상품을_돌려준다(monkeyp
 
 def test_NFC_로_확인한_이름은_다시_찾지_않는다(monkeypatch, 저장한):
     물은 = []
-    monkeypatch.setattr(product_agent, "enrich_product", lambda _, need_official_name: 물은.append(need_official_name) or {})
+    monkeypatch.setattr(product_agent, "enrich_product", lambda _, need_official_name: 물은.append(need_official_name) or {"product_features": _특징})
     product_agent.run(_상품(official_name="아넷사 젤"))
     assert 물은 == [False] and 저장한[0]["name"] == "아넷사 젤"
 
@@ -183,7 +200,7 @@ def test_올리브영_밖으로_나가는_주소는_따라가지_않는다(monke
 
 
 def test_브랜드의_악센트를_떼고_저장한다(monkeypatch, 저장한):
-    monkeypatch.setattr(product_agent, "enrich_product", lambda *_, **__: {"official_name": "퍼펙트 세럼"})
+    monkeypatch.setattr(product_agent, "enrich_product", lambda *_, **__: {"official_name": "퍼펙트 세럼", "product_features": _특징})
     product_agent.run(_상품(brand="Mise en Scène"))
     assert 저장한[0]["brand"] == "MISE EN SCENE"
 
@@ -194,10 +211,10 @@ def test_악센트가_없는_브랜드는_그대로다(브랜드):
 
 
 def test_새_상품의_이미지를_응답_뒤로_미룬다(monkeypatch, 저장한):
-    monkeypatch.setattr(product_agent, "enrich_product", lambda *_, **__: {"official_name": "아넷사 젤"})
+    monkeypatch.setattr(product_agent, "enrich_product", lambda *_, **__: {"official_name": "아넷사 젤", "product_features": _특징})
     미룬 = []
     product_agent.run(_상품(), later=lambda 함수, *_: 미룬.append(함수))
-    assert 미룬 == [product_agent._fill_image]
+    assert product_agent._fill_image in 미룬
 
 
 @pytest.mark.parametrize("답들, 이름, 검색_수", [

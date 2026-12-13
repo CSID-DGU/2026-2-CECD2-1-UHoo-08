@@ -4,6 +4,7 @@ from typing import Callable, Optional
 from models.extracted_product import ExtractedProduct
 from models.product_response import ProductResponse
 from agents.product_agent.gemini_enricher import enrich_product
+from rules.product_types import product_types
 from services.oliveyoung_page import product_name
 
 
@@ -93,7 +94,8 @@ def run(product: ExtractedProduct, later: Optional[Callable] = None) -> ProductR
     """
     1. 이미 있는 상품인지 찾는다
     2. 없으면 올리브영의 정식 상품명을 확인하고, 그 이름으로 다시 찾는다
-    3. 그래도 없으면 정식 상품명으로 저장한다. 이름을 확인하지 못했으면 저장하지 않는다
+    3. 그래도 없으면 정식 상품명으로 저장한다. 이름을 확인하지 못했거나, 제품 종류를 정하지 못해
+       화장품이 아닌 것으로 보이면 저장하지 않는다
     4. 있던 상품이 stale(6h 초과)이면 Gemini로 가격·리뷰 보강
 
     찾지 못했으면 productId 가 빈 ProductResponse 를 돌려준다.
@@ -114,6 +116,10 @@ def run(product: ExtractedProduct, later: Optional[Callable] = None) -> ProductR
             return ProductResponse()
         product = product.model_copy(update={"product_name": name, "official_name": name, "product_name_ko": None})
         db_product = find_existing(product)
+        # 헤어 세럼 같은 상품은 맞는 종류가 없다. 저장하면 피부 정보가 빈 채로 스킨케어 추천에 섞인다
+        if db_product is None and not product_types(enriched.get("product_features")):
+            print(f"[product_agent] 제품 종류를 정하지 못해 저장하지 않는다: {name}")
+            return ProductResponse()
 
     is_new = db_product is None
     needs_enrich = is_new
