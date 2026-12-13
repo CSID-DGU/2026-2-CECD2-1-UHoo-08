@@ -20,9 +20,18 @@ _순서형: dict[str, dict[str, int]] = {
 # 순서형 값이 한 칸 멀어질 때마다 깎는 비율
 _순서_한_칸_감점 = 0.4
 
+# 순서로 늘어놓기 어렵지만 서로 가까운 값. 순서형의 한 칸과 같은 만큼 깎는다
+_가까운_값: dict[str, tuple[set[str], ...]] = {
+    "finish": ({"매트", "세미매트"}, {"촉촉", "글로우"}),
+}
+
 # 질의에 제품 종류가 있는데 상품의 종류를 모를 때 주는 일치 정도. 검색 필터는 종류를 모르는
 # 상품을 남기므로, 여기서 종류가 맞는 상품보다 순위를 낮춘다. 맞을 수도 틀릴 수도 있어 절반이다
 종류_모름_일치 = 0.5
+
+# 질의에 말한 특징이 상품 정보에 없을 때 주는 일치 정도. 빼고 계산하면 정보가 빈 상품이 특징까지
+# 맞는 상품과 같은 점수를 받는다
+특징_모름_일치 = 0.5
 
 # 할인율 점수. 할인이 없으면 이 점수, 상한 할인율 이상이면 100
 할인_없음_점수 = 50
@@ -75,36 +84,52 @@ def has_comparable_features(query_feat: dict[str, Any], product_feat: dict[str, 
     )
 
 
+def _값_일치(key: str, 원하는: Any, 상품값: Any) -> float:
+    """특징 값 하나와 하나가 맞는 정도."""
+    if key in _순서형:
+        q = _순서형[key].get(str(원하는), 0)
+        p = _순서형[key].get(str(상품값), 0)
+        return max(0.0, 1.0 - abs(q - p) * _순서_한_칸_감점) if q and p else 0.0
+    if isinstance(원하는, bool) or isinstance(상품값, bool):
+        return 1.0 if 원하는 == 상품값 else 0.0
+    if str(원하는) == str(상품값):
+        return 1.0
+    if {str(원하는), str(상품값)} in _가까운_값.get(key, ()):
+        return 1.0 - _순서_한_칸_감점
+    return 0.0
+
+
+def _특징_일치(key: str, 원하는: Any, 상품값: Any) -> float:
+    """특징 하나가 맞는 정도.
+
+    양쪽이 목록이면(피부 고민, 성분) 원하는 것 중 상품에 있는 비율이다. 한쪽만 목록이면 가장 잘
+    맞는 값을 쓴다. "촉촉하고 광나는"은 [촉촉, 글로우] 로 읽히는데 상품의 마무리감은 값이 하나라,
+    둘 중 하나면 맞는 것으로 본다.
+    """
+    if isinstance(원하는, list) and isinstance(상품값, list):
+        return len(set(원하는) & set(상품값)) / max(len(원하는), 1)
+    원하는들 = 원하는 if isinstance(원하는, list) else [원하는]
+    상품값들 = 상품값 if isinstance(상품값, list) else [상품값]
+    return max((_값_일치(key, q, p) for q in 원하는들 for p in 상품값들), default=0.0)
+
+
 def feature_match_ratio(query_feat: dict[str, Any], product_feat: dict[str, Any]) -> float:
-    """조건 특징과 상품 특징이 맞는 정도 0~1. 비교할 항목이 없으면 0."""
-    total = matched = 0.0
+    """조건 특징과 상품 특징이 맞는 정도 0~1. 비교할 항목이 없으면 0.
 
-    for key, qval in query_feat.items():
-        if qval is None:
-            continue
-        if key == "product_type":
-            total += 1
-            matched += _종류_일치(qval, product_feat)
-            continue
-        pval = product_feat.get(key)
-        if pval is None:
-            continue
-        total += 1
-
-        if key in _순서형:
-            q = _순서형[key].get(str(qval), 0)
-            p = _순서형[key].get(str(pval), 0)
-            if q and p:
-                matched += max(0.0, 1.0 - abs(q - p) * _순서_한_칸_감점)
-        elif isinstance(qval, list) and isinstance(pval, list):
-            overlap = len(set(qval) & set(pval))
-            matched += overlap / max(len(qval), 1)
-        elif isinstance(qval, bool) or isinstance(pval, bool):
-            matched += 1.0 if qval == pval else 0.0
-        else:
-            matched += 1.0 if str(qval) == str(pval) else 0.0
-
-    return matched / total if total > 0 else 0.0
+    제품 종류 일치에 나머지 특징 일치의 평균을 곱한다. 종류를 특징과 나란히 평균 내면, 검색 필터를
+    지난 상품은 종류가 거의 다 맞아서 말한 특징이 정반대인 상품도 절반을 받는다.
+    """
+    if not has_comparable_features(query_feat, product_feat):
+        return 0.0
+    종류 = query_feat.get("product_type")
+    종류_점수 = 1.0 if 종류 is None else _종류_일치(종류, product_feat)
+    특징들 = [
+        특징_모름_일치 if product_feat.get(key) is None
+        else _특징_일치(key, qval, product_feat[key])
+        for key, qval in query_feat.items()
+        if qval is not None and key != "product_type"
+    ]
+    return 종류_점수 * (sum(특징들) / len(특징들) if 특징들 else 1.0)
 
 
 def discount_score(lowest_price: int | None, original_price: int | None) -> int | None:
