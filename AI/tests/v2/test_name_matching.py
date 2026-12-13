@@ -283,6 +283,13 @@ def test_마스터에_없는_제품은_같은_브랜드라도_억지로_내지_�
     assert _영문_고르기(brand="LANEIGE", product_name="WATER SLEEPING MASK") == []
 
 
+def test_일치도가_기준과_같으면_후보로_낸다():
+    """세 단어가 겹쳐 이름이 0.75 맞으면 일치도는 꼭 0.5 다. 소수로 계산하면 0.4999… 가 나온다."""
+    상품 = [{"id": "p1", "brand": "LANEIGE", "name": "워터뱅크 크림", "name_en": "WATER BANK BLUE HYALURONIC CREAM"}]
+    후보들 = match({"brand": "LANEIGE", "product_name": "WATER BANK BLUE"}, 상품)
+    assert [(후보.name_match, 후보.confidence) for 후보 in 후보들] == [(0.75, name_matching.최소_일치도)]
+
+
 def test_한글로_읽은_이름은_영문_비교에_쓰지_않는다():
     assert name_matching._영문인가("NEO CUSHION 뮤이")
     assert not name_matching._영문인가("네오 쿠션 MUI")
