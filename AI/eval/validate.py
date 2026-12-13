@@ -115,9 +115,16 @@ def _사진_인식_검사(rec: dict) -> list[str]:
         문제.append(f"사진은 eval/assets/recognize/ 의 JPEG 다: {사진}")
 
     정답 = rec.get("expected", {}).get("product_id") if isinstance(rec.get("expected"), dict) else None
-    태그 = rec.get("tags") or []
     if 정답 != UNKNOWN and not _상품_id_같다(정답):
         문제.append(f"expected.product_id 는 상품 id 나 {UNKNOWN} 다: {정답!r}")
+
+    # 모양이 틀리면 아래 비교가 예외로 멈춰 나머지 줄을 검사하지 못한다
+    태그 = rec.get("tags")
+    if 태그 is None:
+        태그 = []
+    if not isinstance(태그, list) or not all(isinstance(t, str) for t in 태그):
+        문제.append(f"tags 는 문자열 목록이다: {태그!r}")
+        return 문제
     if (정답 == UNKNOWN) != (NOT_IN_MASTER in 태그):
         문제.append(f"expected.product_id 가 {UNKNOWN} 이면 태그 {NOT_IN_MASTER} 를, 아니면 그 태그를 빼고 쓴다")
     모르는 = sorted(set(태그) - TAGS)

@@ -229,6 +229,18 @@ def test_사진_인식_골든셋의_정답과_태그가_어긋나면_잡는다(�
     assert any(조각 in p for p in 문제)
 
 
+@pytest.mark.parametrize("태그", [7, 0, "en_only", {"en_only": True}, [{"x": 1}], ["en_only", 7]])
+def test_태그가_문자열_목록이_아니면_멈추지_않고_문제로_적는다(가짜루트, 태그):
+    _사진_두기(가짜루트)
+    _쓰기(가짜루트 / "eval/golden/recognize/name_v1.jsonl", [
+        _사진_레코드(tags=태그),
+        _사진_레코드(id="recognize-g-0002", tags=["english"]),
+    ])
+    문제, _ = _수집(가짜루트)
+    assert any("name_v1.jsonl:1: tags 는 문자열 목록이다" in p for p in 문제)
+    assert any("name_v1.jsonl:2: " in p and "모르는 태그" in p for p in 문제)  # 다음 줄도 검사한다
+
+
 def test_마스터에_없는_제품은_UNKNOWN과_태그로_적는다(가짜루트):
     _사진_두기(가짜루트)
     _쓰기(가짜루트 / "eval/golden/recognize/name_v1.jsonl",
