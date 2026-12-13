@@ -34,6 +34,9 @@ DEFAULT_WEIGHTS: dict[str, float] = {
 
 # 요청 플래그가 켜는 항목의 최소 가중치. 선호 가중치가 더 크면 선호 가중치를 쓴다.
 조건_일치_가중치 = 0.3
+# 제품 종류 말고 특징(마무리감, 제형 등)도 말했을 때의 조건 일치 가중치. 0.3 이면 말한 특징과 정반대인
+# 상품이 피부 적합, 가격, 후기 점수로 앞선다. 종류만 말한 질의는 후보의 종류가 거의 다 맞아 올릴 이유가 없다
+특징_일치_가중치 = 0.5
 환경_최소_가중치 = 0.25
 가성비_최소_가중치 = 0.3
 인기_가중치 = 0.35
@@ -42,6 +45,11 @@ DEFAULT_WEIGHTS: dict[str, float] = {
 
 # 총점에 섞는 항목. similarity 는 대체 후보 화면에 보여 주는 이름일 뿐이다.
 _점수_키 = frozenset(SCORE_LABELS) - {"similarity"}
+
+
+def _특징을_말했다(spec: QuerySpec) -> bool:
+    """제품 종류 말고 다른 특징이 하나라도 있는지."""
+    return any(키 != "product_type" and 값 is not None for 키, 값 in spec.features.items())
 
 
 def decide(
@@ -63,7 +71,8 @@ def decide(
     }
 
     if spec.features:
-        가중치["query_fit"] = max(가중치.get("query_fit", 0.0), 조건_일치_가중치)
+        최소 = 특징_일치_가중치 if _특징을_말했다(spec) else 조건_일치_가중치
+        가중치["query_fit"] = max(가중치.get("query_fit", 0.0), 최소)
     if spec.use_env:
         가중치["env_fit"] = max(가중치.get("env_fit", 0.0), 환경_최소_가중치)
     if spec.value_seeking:

@@ -318,6 +318,43 @@ async def test_평점이_없는_상품의_인기는_0이다():
 
 
 @pytest.mark.asyncio
+async def test_종류가_맞아도_말한_특징이_다르면_조건_일치가_낮다():
+    """종류만 맞은 상품이 절반을 받으면 매트한 틴트를 찾을 때 글로우 틴트가 위로 온다."""
+    맥락 = _맥락(spec={"category": "lip", "features": {"product_type": "틴트", "finish": "매트"}})
+    상품들 = [
+        _상품("매트", feature_json={"product_type": "틴트", "finish": "매트"}),
+        _상품("세미매트", feature_json={"product_type": "틴트", "finish": "세미매트"}),
+        _상품("정보_없음", feature_json={"product_type": "틴트"}),
+        _상품("글로우", feature_json={"product_type": "틴트", "finish": "글로우"}),
+        _상품("종류_모름", feature_json={"finish": "매트"}),
+    ]
+    assert await query_fit(상품들, 맥락) == {
+        "매트": 100, "세미매트": 60, "정보_없음": 50, "글로우": 0, "종류_모름": 50,
+    }
+
+
+@pytest.mark.asyncio
+async def test_특징을_두_개_말하면_가장_잘_맞는_값으로_본다():
+    맥락 = _맥락(spec={"features": {"product_type": "쿠션", "finish": ["촉촉", "글로우"]}})
+    상품들 = [
+        _상품(마무리, feature_json={"product_type": "쿠션", "finish": 마무리})
+        for 마무리 in ("촉촉", "글로우", "세미매트", "매트")
+    ]
+    assert await query_fit(상품들, 맥락) == {"촉촉": 100, "글로우": 100, "세미매트": 0, "매트": 0}
+
+
+@pytest.mark.asyncio
+async def test_상품에도_값이_여럿인_특징은_원하는_것이_들어_있는_비율이다():
+    맥락 = _맥락(spec={"features": {"skin_concern": ["보습", "진정"]}})
+    상품들 = [
+        _상품("둘_다", feature_json={"skin_concern": ["진정", "보습", "미백"]}),
+        _상품("하나", feature_json={"skin_concern": ["보습"]}),
+        _상품("없음", feature_json={"skin_concern": ["주름"]}),
+    ]
+    assert await query_fit(상품들, 맥락) == {"둘_다": 100, "하나": 50, "없음": 0}
+
+
+@pytest.mark.asyncio
 async def test_제품_종류를_모르는_상품은_맞는_상품보다_조건_일치가_낮다():
     """검색 필터가 남긴 종류 모르는 상품의 순위를 낮춘다. 맞지 않는 상품보다는 높다."""
     맥락 = _맥락(spec={"category": "skincare", "features": {"product_type": "크림"}})
