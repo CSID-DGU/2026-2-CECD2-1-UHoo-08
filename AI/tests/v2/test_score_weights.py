@@ -60,12 +60,17 @@ def test_점수_항목이_아닌_값은_버린다():
     assert 결과["budget_fit"] == 0.0
 
 
-def test_특징_조건이_있으면_조건_일치를_켠다():
-    결과 = decide(None, _스펙(features={"texture": "가벼운"}), "SELF", _모두)
-    assert 결과["query_fit"] == 0.3
+@pytest.mark.parametrize("특징, 기대", [
+    ({"product_type": "크림"}, 0.3),
+    ({"product_type": "크림", "texture": None}, 0.3),
+    ({"product_type": "크림", "texture": "가벼운"}, 0.5),
+    ({"texture": "가벼운"}, 0.5),
+])
+def test_조건_일치는_종류만_말했을_때보다_특징을_말했을_때_크다(특징, 기대):
+    assert decide(None, _스펙(features=특징), "SELF", _모두)["query_fit"] == 기대
 
 
-@pytest.mark.parametrize("선호값, 기대", [(0.0, 0.3), (0.8, 0.8)])
+@pytest.mark.parametrize("선호값, 기대", [(0.0, 0.5), (0.8, 0.8)])
 def test_특징_조건은_조건_일치_가중치를_최소값까지_올린다(선호값, 기대):
     결과 = decide({**DEFAULT_WEIGHTS, "query_fit": 선호값},
                  _스펙(features={"texture": "가벼운"}), "SELF", _모두)
@@ -113,7 +118,7 @@ def test_플래그를_함께_켜도_서로_덮지_않는다():
                  "POPULAR", _모두)
     assert 결과 == {
         "budget_fit": 0.25, "price_value": 0.25, "review": 0.25, "personalization": 0.0,
-        "env_fit": 0.25, "value_signal": 0.3, "query_fit": 0.3, "popularity": 0.35,
+        "env_fit": 0.25, "value_signal": 0.3, "query_fit": 0.5, "popularity": 0.35,
         "history": 0.0,
     }
 
