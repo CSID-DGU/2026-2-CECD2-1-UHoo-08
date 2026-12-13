@@ -93,7 +93,7 @@ def test_상품_메타의_모양으로_돌려준다(읽기):
 
     assert product_reader.list_products_meta() == [{
         "id": "p00000", "name": "상품 0", "brand": "BRAND", "category": "base",
-        "image_url": None, "price": 10000,
+        "image_url": None, "price": 10000, "name_en": None,
     }]
 
 
@@ -113,3 +113,49 @@ def test_서버_상한이_낮아도_끝까지_읽는다(읽기):
 
     assert len(product_reader.list_products_meta()) == 700
     assert len(요청들) == 4
+
+
+def test_영문_제품명을_함께_읽는다(읽기):
+    행들 = 상품(2)
+    행들[0]["name_en"] = "NEO CUSHION MATTE"
+    product_reader, 요청들, _ = 읽기(행들)
+
+    결과 = product_reader.list_products_meta()
+
+    assert "name_en" in 요청들[0]["select"]
+    assert [행["name_en"] for 행 in 결과] == ["NEO CUSHION MATTE", None]
+
+
+class _영문명_열이_없는_쿼리(가짜쿼리):
+    def execute(self):
+        if "name_en" in self.요청["select"]:
+            raise RuntimeError("{'code': '42703', 'message': 'column products.name_en does not exist'}")
+        return super().execute()
+
+
+def test_영문_제품명_열이_없는_DB에서는_경고_한_번_뒤_없이_읽는다(읽기, monkeypatch, caplog):
+    product_reader, _, _ = 읽기([])
+    요청들: list = []
+    monkeypatch.setattr(product_reader, "get_supabase", lambda: types.SimpleNamespace(
+        table=lambda _: _영문명_열이_없는_쿼리(요청들, 상품(3), 한번에_돌려주는_행)))
+
+    with caplog.at_level("WARNING"):
+        첫 = product_reader.list_products_meta()
+        product_reader.list_products_meta()
+
+    assert [행["id"] for 행 in 첫] == ["p00000", "p00001", "p00002"]
+    assert all(행["name_en"] is None for 행 in 첫)
+    assert sum("name_en" in 기록.message for 기록 in caplog.records) == 1
+
+
+def test_영문_제품명과_상관없는_오류는_그대로_올린다(읽기, monkeypatch):
+    product_reader, _, _ = 읽기([])
+
+    class 끊긴_쿼리(가짜쿼리):
+        def execute(self):
+            raise ConnectionError("DB 에 닿지 않는다")
+
+    monkeypatch.setattr(product_reader, "get_supabase", lambda: types.SimpleNamespace(
+        table=lambda _: 끊긴_쿼리([], [], 한번에_돌려주는_행)))
+    with pytest.raises(ConnectionError):
+        product_reader.list_products_meta()

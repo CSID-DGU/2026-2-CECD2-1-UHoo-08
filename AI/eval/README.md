@@ -218,6 +218,31 @@ python -m eval.run_context_eval --only compatibility             # 하나만 (co
 `compatibility` 는 실제 별칭 사전과 충돌 규칙(DB)을, `bundle` 은 실제 S6 경로(DB · 임베딩 · LLM)를 쓴다.
 `bundle` 은 합성 사용자가 적재돼 있어야 한다(`python -m eval.load_synthetic`).
 
+## 사진 인식 골든셋 평가
+
+제품명 면 사진 한 장이 레코드 하나다. 사진은 `eval/assets/recognize/0001_name.jpg` 처럼 번호를 붙여
+두고, 레코드는 `eval/golden/recognize/name_v1.jsonl` 에 쓴다.
+
+```json
+{"id": "recognize-g-0001", "split": "dev", "source": "real", "tags": ["en_only"],
+ "input": {"image": "eval/assets/recognize/0001_name.jpg"},
+ "expected": {"product_id": "<상품 id>"}, "check": "contains"}
+```
+
+- `tags`: `en_only`(포장에 영문만), `ko_only`, `mixed`, `not_in_master`, `hard_photo`(반사, 기울기)
+- 마스터에 없는 제품은 `expected.product_id` 를 `UNKNOWN` 으로, 태그에 `not_in_master` 를 적는다
+- 저장소가 공개라 제품만 찍는다. 얼굴, 주소, 영수증이 찍힌 사진은 넣지 않는다
+
+```bash
+python -m eval.shrink_photos ~/Downloads/*.HEIC          # 긴 변 1280px, EXIF 제거, 번호 붙이기, 줄 틀 출력
+python -m eval.run_recognize_eval --find "네오 쿠션"      # 정답 상품 id 찾기 (DB 읽기만)
+python -m eval.run_recognize_eval --live --split all --dump eval/reports/recognize_answers_v1.json --matcher ko
+python -m eval.run_recognize_eval --load eval/reports/recognize_answers_v1.json --split all --out -
+```
+
+`--live` 는 사진 모델을 실제로 부르고, `--load` 는 저장한 답으로 매칭만 다시 잰다.
+지표는 Top-1, Top-3, 후보 없음 비율(마스터에 있는 제품), 엉뚱한 후보를 낸 비율(마스터에 없는 제품)이다.
+
 ## Compose 평가 묶음
 
 추천 이유 문장을 쓰는 모델을 견줄 때 모델에 주는 입력이다(`eval/golden/compose/`). 사람이 쓰지 않고,
