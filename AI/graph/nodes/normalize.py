@@ -17,6 +17,10 @@ LLM 은 빈칸만 채운다. 경로는 채워진 값을 보고 코드가 정한�
 남지 않는다. 문장 조건으로 옮기면 검색 문장에는 그대로 들어간다. 세트 단계의 종류도
 같이 바꾸고, 모르면 비운다. 그 카테고리의 특징 표에 없는 키는 버린다.
 
+종류는 맞는데 카테고리가 어긋나면 종류에 맞춰 카테고리를 바로잡는다. 모델이 "아이크림" 의
+카테고리를 눈 화장으로 고르면 눈 화장 상품에서만 찾게 된다. 질의에 그 종류가 쓰여 있고
+다른 카테고리를 가리키는 말이 없을 때만 바꾼다. 세트 단계는 단계 이름으로 본다.
+
 브랜드는 모델이 채우지 않는다. 질의와 되묻기 답에서 이름표로 찾아 넣는다(rules/brand_names.py).
 한글로 쓴 이름을 상품 마스터의 영문 브랜드로 옮겨야 해서, 표로 찾는 쪽이 흔들리지 않는다.
 
@@ -36,12 +40,12 @@ import logging
 
 from pydantic import ValidationError
 
-from contracts.query_spec import QuerySpec, RequestType
+from contracts.query_spec import BundleStep, Category, QuerySpec, RequestType
 from graph.state import GraphState
 from prompts.product_types_text import query_feature_keys
 from prompts.query_normalize import QUERY_NORMALIZE_SYSTEM, QUERY_SPEC_SCHEMA
 from rules import brand_names
-from rules.product_types import canonical
+from rules.product_types import canonical, category_of_type
 
 logger = logging.getLogger(__name__)
 
@@ -122,49 +126,73 @@ def _한_종류(값):
     raise _종류_형식_오류(f"제품 종류는 문자열 하나여야 한다: {값!r}")
 
 
-def _종류_다듬기(spec: QuerySpec) -> QuerySpec:
+def _맞는_카테고리(종류, 카테고리: Category | None, 문장: str) -> Category | None:
+    """종류와 어긋나면 바로잡은 카테고리. 바꿀 근거가 없으면 그대로다."""
+    맞는 = category_of_type(종류, _카테고리(카테고리), 문장)
+    if 맞는 == _카테고리(카테고리):
+        return 카테고리
+    logger.info("normalize: 종류 %r 에 맞춰 카테고리를 %s 에서 %s 로 바꾼다",
+                종류, _카테고리(카테고리), 맞는)
+    return Category(맞는)
+
+
+def _단계_다듬기(단계: BundleStep) -> BundleStep:
+    if not 단계.product_type:
+        return 단계
+    카테고리 = _맞는_카테고리(단계.product_type, 단계.category, 단계.label)
+    return 단계.model_copy(update={
+        "category": 카테고리, "product_type": canonical(단계.product_type, _카테고리(카테고리)),
+    })
+
+
+def _종류_다듬기(spec: QuerySpec, 문장: str) -> QuerySpec:
     """제품 종류를 표준 이름으로 바꾼다. 모르는 종류는 문장 조건으로 옮긴다.
+
+    카테고리가 종류와 어긋나면 먼저 바로잡는다. 특징 표는 카테고리마다 달라서, 틀린
+    카테고리로 특징을 거르면 사용자가 말한 피부 고민까지 버려진다.
 
     그 카테고리의 특징 표에 없는 키는 버린다. 스키마는 모든 카테고리의 키를 한 목록으로
     열어 두어, 스킨케어 질의에 waterproof 같은 키가 들어올 수 있다. 그런 키는 사용자가
     말한 조건이 아니라 모델이 채운 값이라 문장 조건으로 옮기지 않는다. 남겨 두면 점수와
     검색 문장에 들어가 순위를 바꾼다.
     """
-    허용 = query_feature_keys(_카테고리(spec.category))
+    종류 = _한_종류(spec.features.get("product_type"))
+    카테고리 = _맞는_카테고리(종류, spec.category, 문장)
+    허용 = query_feature_keys(_카테고리(카테고리))
     버린 = sorted(set(spec.features) - 허용)
     if 버린:
-        logger.info("normalize: 카테고리 %s 의 특징 표에 없는 키를 버린다 %s", _카테고리(spec.category), 버린)
+        logger.info("normalize: 카테고리 %s 의 특징 표에 없는 키를 버린다 %s", _카테고리(카테고리), 버린)
     특징 = {키: 값 for 키, 값 in spec.features.items() if 키 in 허용}
     조건 = list(spec.conditions)
     if "product_type" in 특징:
-        값 = _한_종류(특징.pop("product_type"))
-        표준 = canonical(값, _카테고리(spec.category))
+        특징.pop("product_type")
+        표준 = canonical(종류, _카테고리(카테고리))
         if 표준:
             특징["product_type"] = 표준
-        elif isinstance(값, str) and 값.strip():
-            logger.info("normalize: 목록에 없는 종류를 문장 조건으로 옮긴다 %r", 값)
-            if 값.strip() not in 조건:
-                조건.append(값.strip())
+        elif isinstance(종류, str) and 종류.strip():
+            logger.info("normalize: 목록에 없는 종류를 문장 조건으로 옮긴다 %r", 종류)
+            if 종류.strip() not in 조건:
+                조건.append(종류.strip())
 
-    단계들 = [
-        단계.model_copy(update={"product_type": canonical(단계.product_type, _카테고리(단계.category))})
-        if 단계.product_type else 단계
-        for 단계 in spec.bundle_steps
-    ]
-    return spec.model_copy(update={"features": 특징, "conditions": 조건, "bundle_steps": 단계들})
+    return spec.model_copy(update={
+        "category": 카테고리, "features": 특징, "conditions": 조건,
+        "bundle_steps": [_단계_다듬기(단계) for 단계 in spec.bundle_steps],
+    })
 
 
 async def parse_query(
     사용자_말: str,
     raw: str,
     *,
+    답: str | None = None,
     system: str = QUERY_NORMALIZE_SYSTEM,
     temperature: float = 0.0,
 ) -> QuerySpec | None:
     """LLM 에 물어 QuerySpec 을 만든다. 두 번 시도해도 읽지 못하면 None.
 
     프롬프트와 temperature 를 바꿔 부를 수 있게 노드에서 떼어 두었다. 평가 도구가
-    같은 해석 과정을 다른 설정으로 태워 견준다. raw 는 로그에만 쓴다.
+    같은 해석 과정을 다른 설정으로 태워 견준다. raw 와 되묻기 답은 종류가 실제로 쓰였는지
+    볼 때 쓴다. 되물은 질문에는 시스템이 예로 든 종류가 있어 보지 않는다.
     """
     # 부를 일이 생긴 뒤에 가져온다. 최상단에 두면 설정과 SDK 를 통째로 불러온다.
     from services.llm import LLMRole, get_llm
@@ -191,7 +219,7 @@ async def parse_query(
             )
             continue
         try:
-            다듬은 = _종류_다듬기(spec)
+            다듬은 = _종류_다듬기(spec, ", ".join(filter(None, (raw, 답))))
         except _종류_형식_오류 as e:
             logger.warning("normalize: %s (%d/%d) %r", e, 시도, _최대_시도, raw)
             continue
@@ -227,7 +255,7 @@ async def normalize(state: GraphState) -> dict:
     if not raw:
         return {"query_spec": _빈_스펙("").model_dump(mode="json")}
 
-    spec = await parse_query(_사용자_말(state, raw), raw)
+    spec = await parse_query(_사용자_말(state, raw), raw, 답=state.get("clarify_answer"))
     if spec is None:
         logger.warning("normalize: 해석 실패, 되묻기로 넘긴다 %r", raw)
         spec = _빈_스펙(raw, 원문_남김)

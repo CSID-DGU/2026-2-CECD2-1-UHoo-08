@@ -13,6 +13,7 @@ from rules.product_types import (
     SYNONYMS,
     allowed_types,
     canonical,
+    category_of_type,
     matches,
     mentioned,
     product_types,
@@ -203,3 +204,24 @@ def test_묶음에_든_종류는_묶음_이름으로_넓힌다(종류, category,
 ])
 def test_문장에_종류_이름이_있는지_본다(종류, 문장, 있다):
     assert mentioned(종류, 문장) is 있다
+
+
+@pytest.mark.parametrize("종류, category, 문장, 맞는", [
+    ("아이크림", "eye", "주름에 좋은 아이크림", "skincare"),
+    ("아이크림", "eye", "눈가에 바를 크림", "skincare"),
+    ("선크림", "base", "썬크림 추천", "sun"),
+    # 이미 맞거나 카테고리를 모르면 그대로다
+    ("아이크림", "skincare", "아이크림", "skincare"),
+    ("아이크림", None, "아이크림", None),
+    # 두 카테고리에 다 있는 종류는 어느 쪽인지 정할 수 없다
+    ("톤업크림", "sun", "톤업크림", "sun"),
+    # 문장에 없는 종류나 목록에 없는 종류로는 바꾸지 않는다
+    ("아이크림", "eye", "눈에 바를 거", "eye"),
+    ("핸드크림", "skincare", "핸드크림", "skincare"),
+    # 문장이 받은 카테고리를 가리키면 그대로다
+    ("크림", "cheek", "크림 블러셔", "cheek"),
+    ("아이크림", "eye", "아이크림 바른 뒤에 쓸 아이섀도", "eye"),
+    ("오일", "lip", "립에 바를 오일", "lip"),
+])
+def test_종류와_어긋난_카테고리는_근거가_있을_때만_바로잡는다(종류, category, 문장, 맞는):
+    assert category_of_type(종류, category, 문장) == 맞는

@@ -191,8 +191,8 @@ def broader(종류: str, category: str | None = None) -> str:
 _긴_이름부터 = sorted(_표준, key=len, reverse=True)
 
 
-def _문장_속_종류(문장: str) -> set[str]:
-    """문장에 쓰인 종류의 표준 이름들. 띄어쓰기는 무시한다.
+def _종류_찾기(문장: str) -> tuple[set[str], str]:
+    """(문장에 쓰인 종류의 표준 이름들, 종류 이름을 뺀 나머지 글). 띄어쓰기는 무시한다.
 
     긴 이름부터 찾고, 이미 찾은 이름 안에 든 짧은 이름은 따로 세지 않는다. "스킨틴트" 안의
     "스킨"(토너), "선크림" 안의 "크림" 은 그 종류를 말한 것이 아니다.
@@ -208,7 +208,12 @@ def _문장_속_종류(문장: str) -> set[str]:
                 쓴_자리[시작:끝] = [True] * len(열쇠)
                 찾은.add(_표준[열쇠])
             시작 = 글.find(열쇠, 시작 + 1)
-    return 찾은
+    # 종류 이름이 있던 자리는 빈칸으로 둔다. 앞뒤 글자가 붙어 없던 말이 생기지 않게 한다
+    return 찾은, "".join(" " if 쓴 else 글자 for 글자, 쓴 in zip(글, 쓴_자리))
+
+
+def _문장_속_종류(문장: str) -> set[str]:
+    return _종류_찾기(문장)[0]
 
 
 def mentioned(종류: Any, 문장: str | None) -> bool:
@@ -234,6 +239,33 @@ def category_mentioned(category: str | None, 문장: str | None) -> bool:
         if _열쇠(이름) in 글 or _열쇠(이름.split()[0]) in 글:
             return True
     return any(mentioned(종류, 문장) for 종류 in allowed_types(category))
+
+
+def category_of_type(종류: Any, category: str | None, 문장: str | None) -> str | None:
+    """종류가 카테고리와 어긋날 때, 문장에서 말한 종류에 맞는 카테고리를 돌려준다.
+
+    질의 해석 모델이 "아이크림" 을 종류로는 맞게 읽고 카테고리는 눈 화장으로 고르는 일이
+    있다. 그대로 두면 눈 화장 상품에서만 찾는다.
+
+    바로잡을 근거가 없으면 받은 카테고리를 그대로 돌려준다.
+        종류가 목록에 없거나, 두 카테고리에 다 있는 종류(톤업크림)다
+        문장에 그 종류를 가리키는 말이 없다. 모델이 지어낸 종류일 수 있다
+        문장에 받은 카테고리를 가리키는 말이 있다. "크림 블러셔" 는 크림이 아니라 치크다
+    """
+    표준 = canonical(종류)
+    if category is None or 표준 is None or not 문장 or _카테고리에_있다(표준, category):
+        return category
+    맞는 = [이름 for 이름 in CATEGORY_TYPES if _카테고리에_있다(표준, 이름)]
+    if len(맞는) != 1:
+        return category
+    찾은, 나머지 = _종류_찾기(문장)
+    if not {표준, broader(표준)} & 찾은:
+        return category
+    # "아이크림" 안의 "아이" 를 눈 화장으로 읽지 않도록 종류 이름을 뺀 글에서 찾는다
+    카테고리_말 = _열쇠(CATEGORY_NAMES.get(category, category).split()[0])
+    if 카테고리_말 in 나머지 or any(_카테고리에_있다(하나, category) for 하나 in 찾은):
+        return category
+    return 맞는[0]
 
 
 def _넓힌_종류(원하는: str, category: str | None) -> set[str]:
