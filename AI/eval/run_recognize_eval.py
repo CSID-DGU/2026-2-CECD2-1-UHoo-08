@@ -18,7 +18,8 @@
     마스터에 있는 제품     정답 상품이 후보 1위인지(Top-1), 후보 3개 안에 있는지(Top-3)
     마스터에 없는 제품     후보가 없어야 맞다. 후보를 하나라도 내면 엉뚱한 후보다
                            (expected.product_id 가 UNKNOWN, 태그 not_in_master)
-모델 호출이 실패한 레코드는 후보가 없는 것으로 센다.
+모델 호출이 실패한 레코드는 후보가 없는 것으로 센다. 저장한 답에 아예 없는 레코드는 잰 적이
+없는 것이라 지표에서 빼고, 리포트에 빠진 레코드로 따로 적는다.
 
 수치는 test 로 낸다. 매칭 규칙의 기준값은 dev 를 보고만 정한다.
 """
@@ -157,14 +158,22 @@ def evaluate(
     상품들: Sequence[Mapping[str, Any]],
     matcher: str,
 ) -> dict[str, Any]:
-    """split 별, 태그별 지표와 실패 사례. 모델을 부르지 않는다."""
+    """split 별, 태그별 지표와 실패 사례. 모델을 부르지 않는다.
+
+    답들에 없는 레코드는 지표에 넣지 않고 missing 에 id 를 남긴다. 후보가 없는 것으로 세면
+    마스터에 없는 제품은 재지 않고도 맞힌 것이 된다.
+    """
     이름 = {str(상품.get("id")): 상품 for 상품 in 상품들}
     split별: dict[str, dict[str, int]] = defaultdict(_묶음)
     태그별: dict[str, dict[str, dict[str, int]]] = defaultdict(lambda: defaultdict(_묶음))
     실패: dict[str, list[dict]] = defaultdict(list)
+    빠짐: list[str] = []
 
     for rec in 기록:
-        답 = 답들.get(rec["id"], {"error": "저장한 답에 이 레코드가 없다"})
+        답 = 답들.get(rec["id"])
+        if 답 is None:
+            빠짐.append(rec["id"])
+            continue
         후보들 = candidates(답, 상품들, matcher)
         판정 = judge(rec, 후보들)
         split = rec.get("split", "dev")
@@ -194,7 +203,7 @@ def evaluate(
             })
 
     return {"split": dict(split별), "tag": {k: dict(v) for k, v in 태그별.items()},
-            "failures": dict(실패)}
+            "failures": dict(실패), "missing": 빠짐}
 
 
 def _비율(수: int, 전체: int) -> str:
@@ -220,6 +229,9 @@ def to_markdown(결과: dict, matcher: str, 파일들: list[str], 답_커밋: st
     ]
     for split, 묶음 in sorted(결과["split"].items()):
         줄.append(f"- `{split}`: 마스터에 있는 제품 {묶음['in']}장, 없는 제품 {묶음['out']}장")
+    if 결과["missing"]:
+        줄.append(f"- 저장한 답에 없어 지표에서 뺀 레코드 {len(결과['missing'])}건: "
+                  f"{', '.join(f'`{아이디}`' for 아이디 in 결과['missing'])}")
 
     줄 += ["", "## 2. 핵심 지표", "", "Top-1, Top-3, 후보 없음은 마스터에 있는 제품 중 비율이다.", ""]
     for split, 묶음 in sorted(결과["split"].items()):
@@ -315,6 +327,8 @@ def main() -> None:
         답들, 답_커밋 = load_answers(Path(args.load))
 
     결과 = evaluate(기록, 답들, _상품_목록(), args.matcher)
+    if 결과["missing"]:
+        print(f"저장한 답에 없는 레코드 {len(결과['missing'])}건을 지표에서 뺐다.", file=sys.stderr)
     본문 = to_markdown(결과, args.matcher, 파일들, 답_커밋)
     if args.out == "-":
         print(본문)

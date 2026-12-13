@@ -96,11 +96,25 @@ def test_실패_사례에_읽은_값과_후보를_남긴다():
     assert "(3위 안에 있다)" in 러너.to_markdown(결과, "ko", [], "abc1234")
 
 
-def test_저장한_답에_없는_레코드는_실패로_센다():
-    rec = _레코드("recognize-g-0001", "p-cushion")
-    결과 = 러너.evaluate([rec], {}, 상품들, "ko")
-    assert 결과["split"]["dev"]["none"] == 1
-    assert "저장한 답에 이 레코드가 없다" in 결과["failures"]["dev"][0]["error"]
+def test_저장한_답에_없는_레코드는_지표에서_빼고_따로_적는다():
+    기록 = [
+        _레코드("recognize-g-0001", "p-cushion"),
+        _레코드("recognize-g-0003", "p-tint"),
+        _레코드("recognize-g-0005", 러너.UNKNOWN, tags=["not_in_master"]),
+        _레코드("recognize-g-0007", 러너.UNKNOWN, tags=["not_in_master"]),
+    ]
+    답들 = {
+        "recognize-g-0001": {"brand": "LANEIGE", "product_name_ko": "네오 쿠션 매트"},
+        "recognize-g-0007": {},  # 모델이 아무것도 읽지 못한 답은 빠진 것이 아니다
+    }
+    결과 = 러너.evaluate(기록, 답들, 상품들, "ko")
+    assert 결과["split"]["dev"] == {"in": 1, "top1": 1, "top3": 1, "none": 0, "out": 1, "wrong": 0}
+    assert 결과["tag"]["dev"]["not_in_master"]["out"] == 1
+    assert 결과["failures"] == {}
+    assert 결과["missing"] == ["recognize-g-0003", "recognize-g-0005"]
+
+    본문 = 러너.to_markdown(결과, "ko", [], "abc1234")
+    assert "지표에서 뺀 레코드 2건: `recognize-g-0003`, `recognize-g-0005`" in 본문
 
 
 def test_저장한_답을_그대로_다시_읽는다(tmp_path, monkeypatch):
