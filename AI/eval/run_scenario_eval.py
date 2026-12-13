@@ -18,6 +18,7 @@
 홈 환경 레코드는 질의 대신 input.env_summary 에 환경 요약을 적는다. 그 레코드를 도는
 동안 환경 집계 단계를 이 값을 내는 단계로 바꾼다. 같은 입력으로 다시 잴 수 있게 하려는
 것이라, 환경 집계(B)가 들어온 뒤에도 바꾼다. 질의 해석은 홈 실행과 같은 값을 쓴다.
+환경을 묻는 조건 탐색 레코드도 같은 칸에 환경 요약을 적는다.
 
 홈 루틴 레코드는 input.routine_pairs 에 보유 상품 id 로 적은 성분 궁합 쌍을 적는다.
 성분 충돌 규칙(B)이 비어 있어도 바꿀 제품 고르기와 대체 후보를 잴 수 있게 하려는 것이다.
@@ -77,8 +78,14 @@ OneRun = Callable[[dict], Awaitable[tuple[dict, dict]]]
 def read_golden(
     split: str | None = None, only: str | None = None, version: str | None = None,
 ) -> tuple[list[dict], list[str]]:
-    """(레코드, 읽은 파일 이름). version 을 주면 이름이 _{version}.jsonl 로 끝나는 파일만 읽는다."""
+    """(레코드, 읽은 파일 이름). version 을 주면 이름이 _{version}.jsonl 로 끝나는 파일만 읽는다.
+
+    레코드의 replaces 는 이 레코드가 대신하는 예전 레코드의 id 다. 모든 버전을 읽을 때는 예전
+    레코드를 뺀다. 같은 질의를 두 번 세지 않기 위해서다. version 이나 only 로 고르면 빼지 않아,
+    예전 레코드도 그대로 다시 잴 수 있다.
+    """
     기록: list[dict] = []
+    대신한: set[str] = set()
     파일들: list[str] = []
     for path in sorted(GOLDEN_DIR.glob("*.jsonl")):
         # 피드백 골든셋은 두 결과를 비교하므로 피드백 러너(eval/run_feedback_eval.py)가 돈다
@@ -91,11 +98,15 @@ def read_golden(
             if not 줄.strip():
                 continue
             rec = json.loads(줄)
+            if rec.get("replaces"):
+                대신한.add(rec["replaces"])
             if split is not None and rec.get("split") != split:
                 continue
             if only is not None and rec.get("id") != only:
                 continue
             기록.append(rec)
+    if version is None and only is None:
+        기록 = [rec for rec in 기록 if rec.get("id") not in 대신한]
     return 기록, 파일들
 
 
@@ -455,7 +466,7 @@ def main() -> None:
     ap.add_argument("--only", help="이 id 하나만 돌린다")
     ap.add_argument("--limit", type=int, help="앞에서 N건만 돌린다")
     ap.add_argument("--version", default="all",
-                    help="골든셋 버전(v1, v2, v3, v4). 파일 이름 끝으로 고른다. 기본은 all")
+                    help="골든셋 버전(v1, v2 등). 파일 이름 끝으로 고른다. 기본은 all")
     ap.add_argument("--out", help="리포트 경로. '-' 면 화면에만 낸다. "
                                   "기본은 eval/reports/scenario_<오늘>.md")
     args = ap.parse_args()

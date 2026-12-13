@@ -165,11 +165,35 @@ def _상품_id_모으기(rec: dict) -> set[str]:
     return ids
 
 
+def _대신하기_검사(대신: list[tuple[str, dict]], 시나리오: dict[str, dict]) -> list[str]:
+    """replaces 가 가리키는 예전 레코드를 본다. 시나리오 러너가 이 레코드를 빼고 돈다.
+
+    가리키는 곳이 틀리면 엉뚱한 문제가 평가에서 조용히 빠진다. split 이 다르면 dev 를 보고 고친
+    것이 test 수치에 섞인다.
+    """
+    문제: list[str] = []
+    본_대신: dict[str, str] = {}
+    for 위치, rec in 대신:
+        예전_id = rec["replaces"]
+        예전 = 시나리오.get(예전_id) if isinstance(예전_id, str) else None
+        if 예전 is None or 예전_id == rec.get("id"):
+            문제.append(f"{위치}: replaces 가 시나리오 골든셋에 있는 다른 레코드의 id 가 아니다: {예전_id!r}")
+            continue
+        if 예전.get("split") != rec.get("split"):
+            문제.append(f"{위치}: 대신하는 레코드와 split 이 다르다: {예전_id}")
+        if 예전_id in 본_대신:
+            문제.append(f"{위치}: {예전_id} 를 대신하는 레코드가 이미 있다 ({본_대신[예전_id]})")
+        본_대신[예전_id] = 위치
+    return 문제
+
+
 def collect(roots: tuple[Path, ...] = (SYNTHETIC, GOLDEN)) -> tuple[list[str], set[str]]:
     """검사 결과와, 데이터가 참조하는 상품 id 를 돌려준다."""
     문제: list[str] = []
     본_아이디: dict[str, str] = {}
     상품_ids: set[str] = set()
+    시나리오: dict[str, dict] = {}
+    대신: list[tuple[str, dict]] = []
 
     for root in roots:
         if not root.exists():
@@ -204,8 +228,16 @@ def collect(roots: tuple[Path, ...] = (SYNTHETIC, GOLDEN)) -> tuple[list[str], s
                     else:
                         본_아이디[아이디] = 위치
 
+                # 피드백 골든셋은 다른 러너가 돌아 대신하기가 없다
+                if 접두어 == "scenario-g" and not path.name.startswith("feedback_"):
+                    if isinstance(아이디, str):
+                        시나리오[아이디] = rec
+                    if "replaces" in rec:
+                        대신.append((위치, rec))
+
                 상품_ids |= _상품_id_모으기(rec)
 
+    문제 += _대신하기_검사(대신, 시나리오)
     return 문제, 상품_ids
 
 
