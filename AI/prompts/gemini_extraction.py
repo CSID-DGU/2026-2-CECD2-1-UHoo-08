@@ -97,6 +97,13 @@ def add_search_result(prompt: str, search_text: str) -> str:
 판매가를 확인하지 못한 매장은 options 에서 뺀다."""
 
 
+# 새 상품은 종류가 null 이면 저장하지 않는다. 이 줄이 없으면 두피 앰플을 앰플로, 헤어 오일을 오일로 적는다
+_화장품_아님_규칙 = (
+    "- 머리카락, 두피, 몸에만 쓰는 제품, 향수, 화장 도구는 이름이 비슷한 종류가 있어도 "
+    "product_type 을 null 로 둔다. 얼굴에도 쓰는 제품이면 종류를 적는다"
+)
+
+
 def build_prompt(product_name: str, brand: str, category_main: str,
                  category_sub: str, shade: str, volume: str, unit: str) -> str:
     feature_schema = FEATURE_SCHEMAS.get(category_main, FEATURE_SCHEMAS["skincare"])
@@ -158,6 +165,7 @@ def build_prompt(product_name: str, brand: str, category_main: str,
 카테고리({category_main})에 맞는 아래 스키마를 사용하라.
 허용값 외의 값은 절대 사용하지 마라. 해당 없는 필드는 null.
 {PRODUCT_TYPE_RULE}
+{_화장품_아님_규칙}
 
 {feature_schema}
 

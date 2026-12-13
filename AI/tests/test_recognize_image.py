@@ -19,7 +19,8 @@ def 찾은_이미지(monkeypatch):
     monkeypatch.setattr(product_agent, "is_stale", lambda _: False)
     monkeypatch.setattr(
         product_agent, "enrich_product",
-        lambda *_, **__: {"official_name": "크림", "image_url": "https://shop/보강.jpg"},
+        lambda *_, **__: {"official_name": "크림", "image_url": "https://shop/보강.jpg",
+                          "product_features": {"product_type": "크림"}},
     )
     monkeypatch.setattr(product_agent, "save_new_product", lambda _: "새 제품")
     monkeypatch.setattr(product_agent, "save_enriched", lambda *_: None)
