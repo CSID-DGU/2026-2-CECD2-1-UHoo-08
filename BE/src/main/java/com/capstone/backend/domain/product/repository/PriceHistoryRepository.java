@@ -14,6 +14,8 @@ public interface PriceHistoryRepository extends JpaRepository<PriceHistory, UUID
     @Query("SELECT MIN(ph.price) FROM PriceHistory ph WHERE ph.product.id = :productId")
     Integer findHistoricalLowest(@Param("productId") UUID productId);
 
+    boolean existsByProductIdAndRecordedAtGreaterThanEqual(UUID productId, LocalDateTime from);
+
     @Query(value = """
             SELECT DATE_TRUNC('day', recorded_at) AS date, MIN(price) AS price
             FROM price_histories

@@ -20,7 +20,7 @@ import java.util.UUID;
  * 환경 판정 기준값, 배치 cron 처럼 코드에 박으면 안 되는 값을 여기에 모은다. 각 값은 그 값을 쓰는 작업에서 추가한다.
  * 
  *   zone: 서비스가 "오늘"을 정하는 시간대. 배치 cron 시간대와 따로 둔다
- *   batch: 배치 공통(시간대). cron 은 멈춘 job 정리, 사진 인식 정리, 홈 배치에서 추가
+ *   batch: 배치 공통(시간대). cron 은 멈춘 job 정리, 사진 인식 정리, 홈 배치, 가격 확인에서 추가
  *   env: 환경 판정 기준값. 환경 요약, 일별 추이에서 쓴다
  *   admin: 관리자. 저장소에 역할 개념이 없어 설정의 사용자 ID 로 정한다
  */
@@ -92,6 +92,10 @@ public class HwadamProperties {
 
         /** 합성 사용자의 홈 카드도 만들지. 실제 사용자가 아니라 AI 비용만 들어 기본은 만들지 않는다 */
         private boolean homeIncludeSynthetic = false;
+
+        /** 추적 중인 제품의 가격 기록과 목표가 확인. 기본 매일 07:00 */
+        @NotBlank
+        private String priceCheckCron = "0 0 7 * * *";
     }
 
     /** 하루 환경 집계를 "나쁜 날"로 볼 기준값 */

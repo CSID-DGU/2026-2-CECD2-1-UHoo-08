@@ -47,6 +47,7 @@ hwadam:
     home-cron: "0 30 6 * * *"                        # 홈 카드 생성 요청, 매일 06:30
     home-calls-per-second: 2                         # 홈 카드 생성을 AI 에 요청하는 초당 횟수
     home-include-synthetic: false                    # 합성 사용자의 홈 카드도 만들지
+    price-check-cron: "0 0 7 * * *"                  # 추적 중인 제품 가격 기록과 목표가 확인, 매일 07:00
   env:
     uv-high: 6              # 최고 자외선 지수가 이 값 이상이면 자외선 높은 날
     pm10-bad: 80            # PM10 평균이 이 값을 넘으면 미세먼지 나쁜 날

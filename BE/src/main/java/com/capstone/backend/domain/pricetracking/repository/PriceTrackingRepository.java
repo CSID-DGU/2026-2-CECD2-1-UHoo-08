@@ -18,6 +18,10 @@ public interface PriceTrackingRepository extends JpaRepository<PriceTracking, UU
 
     boolean existsByUserIdAndProductId(UUID userId, UUID productId);
 
+    /** 가격 확인 배치에서 쓴다. 제품과 사용자를 함께 읽어 추적마다 따로 조회하지 않는다 */
+    @Query("SELECT pt FROM PriceTracking pt JOIN FETCH pt.product JOIN FETCH pt.user")
+    List<PriceTracking> findAllWithProductAndUser();
+
     long countByUserId(UUID userId);
 
     @Query("SELECT pt FROM PriceTracking pt WHERE pt.id = :id AND pt.user.id = :userId")

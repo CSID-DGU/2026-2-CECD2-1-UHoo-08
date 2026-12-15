@@ -1,5 +1,6 @@
 package com.capstone.backend.domain.pricetracking.service;
 
+import com.capstone.backend.common.config.HwadamProperties;
 import com.capstone.backend.common.exception.BusinessException;
 import com.capstone.backend.common.exception.ErrorCode;
 import com.capstone.backend.domain.pricetracking.dto.request.AlertSettingsUpdateRequest;
@@ -44,6 +45,8 @@ public class PriceTrackingServiceImpl implements PriceTrackingService {
     private final PriceHistoryRepository priceHistoryRepository;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
+    private final PriceHistoryRecorder priceHistoryRecorder;
+    private final HwadamProperties hwadamProperties;
 
     @Override
     @Transactional(readOnly = true)
@@ -129,7 +132,10 @@ public class PriceTrackingServiceImpl implements PriceTrackingService {
                 .updatedAt(now)
                 .build();
 
-        return PriceTrackingCreateResponse.from(trackingRepository.save(priceTracking));
+        PriceTracking saved = trackingRepository.save(priceTracking);
+        // 다음 배치 전에도 가격 추이 화면에 시작할 때의 가격이 보이게 한다
+        priceHistoryRecorder.recordToday(product, LocalDateTime.now(hwadamProperties.getZone()));
+        return PriceTrackingCreateResponse.from(saved);
     }
 
     @Override
