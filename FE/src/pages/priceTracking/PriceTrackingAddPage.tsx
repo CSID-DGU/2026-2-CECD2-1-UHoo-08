@@ -1,7 +1,7 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { type ProductSearchItem, getProductDetail, searchProducts } from "../../api/productApi";
-import { addTracking } from "../../api/priceTrackingApi";
+import { addTracking, trackingErrorMessage } from "../../api/priceTrackingApi";
 import { type WishlistItem, getWishlists } from "../../api/wishlistApi";
 import { PageHeader } from "../../components/common/PageHeader";
 import { PrimaryButton } from "../../components/common/PrimaryButton";
@@ -115,7 +115,7 @@ export function PriceTrackingAddPage() {
       return;
     }
     if (selected.lowestPrice != null && targetPrice >= selected.lowestPrice) {
-      setSubmitError(`목표가는 역대 최저가(${selected.lowestPrice.toLocaleString()}원)보다 낮아야 해요`);
+      setSubmitError(`목표가는 현재 최저가(${selected.lowestPrice.toLocaleString()}원)보다 낮아야 해요`);
       return;
     }
     setSubmitError(null);
@@ -124,11 +124,7 @@ export function PriceTrackingAddPage() {
       await addTracking(selected.productId, targetPrice, alertEnabled);
       navigate("/favorites", { replace: true });
     } catch (err: unknown) {
-      const msg =
-        (err as { message?: string })?.message ??
-        (err as { error?: string })?.error ??
-        "추적 등록에 실패했어요. 다시 시도해주세요.";
-      setSubmitError(msg);
+      setSubmitError(trackingErrorMessage(err, "추적 등록에 실패했어요. 다시 시도해주세요."));
     } finally {
       setSubmitting(false);
     }
@@ -264,7 +260,7 @@ export function PriceTrackingAddPage() {
               <>
                 {selected?.lowestPrice != null && (
                   <p className="mt-2 text-caption text-primary-500">
-                    역대 최저가 {selected.lowestPrice.toLocaleString()}원.
+                    현재 최저가 {selected.lowestPrice.toLocaleString()}원.
                     <span className="text-gray-400"> 그보다 낮게 설정해야 해요</span>
                   </p>
                 )}
@@ -295,7 +291,7 @@ export function PriceTrackingAddPage() {
                 </button>
                 {selected?.lowestPrice != null && targetPrice >= selected.lowestPrice && (
                   <p className="mt-1 text-caption text-red-400">
-                    목표가는 역대 최저가({selected.lowestPrice.toLocaleString()}원)보다 낮아야 해요
+                    목표가는 현재 최저가({selected.lowestPrice.toLocaleString()}원)보다 낮아야 해요
                   </p>
                 )}
               </>

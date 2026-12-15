@@ -33,7 +33,7 @@ export function HomeOverview() {
     let active = true;
     getEnvironmentSummary()
       .then(({ data }) => {
-        if (active) setSummary(data);
+        if (active) setSummary(data ?? "error");
       })
       .catch((error) => {
         if (active) setSummary(apiErrorCode(error) === "REGION_NOT_SET" ? "no-region" : "error");
@@ -47,7 +47,7 @@ export function HomeOverview() {
     let active = true;
     getRoutineCheck()
       .then(({ data }) => {
-        if (active) setRoutine(data);
+        if (active) setRoutine(data ?? "error");
       })
       .catch(() => {
         if (active) setRoutine("error");
