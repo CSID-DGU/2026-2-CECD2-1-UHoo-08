@@ -18,6 +18,8 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -64,11 +66,11 @@ class PriceCheckSchedulerTest {
         Product product = product(20000);
         PriceTracking tracking = tracking(product, user(true), 21000, true, false);
         given(trackingRepository.findAllWithProductAndUser()).willReturn(List.of(tracking));
+        given(trackingRepository.markAchieved(eq(tracking.getId()), eq(20000), any())).willReturn(1);
 
         scheduler.check();
 
-        assertThat(tracking.isAchieved()).isTrue();
-        assertThat(tracking.getAchievedAt()).isNotNull();
+        verify(trackingRepository).markAchieved(eq(tracking.getId()), eq(20000), any());
         ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
         verify(notificationRepository).save(captor.capture());
         Notification notification = captor.getValue();
@@ -85,7 +87,18 @@ class PriceCheckSchedulerTest {
 
         scheduler.check();
 
-        assertThat(tracking.isAchieved()).isFalse();
+        verify(trackingRepository, never()).markAchieved(any(), anyInt(), any());
+        verify(notificationRepository, never()).save(any());
+    }
+
+    @Test
+    void 배치가_읽은_뒤_사용자가_목표가를_바꿔_달성으로_바뀌지_않으면_알리지_않는다() {
+        PriceTracking tracking = tracking(product(20000), user(true), 21000, true, false);
+        given(trackingRepository.findAllWithProductAndUser()).willReturn(List.of(tracking));
+        given(trackingRepository.markAchieved(any(), anyInt(), any())).willReturn(0);
+
+        scheduler.check();
+
         verify(notificationRepository, never()).save(any());
     }
 
@@ -94,11 +107,11 @@ class PriceCheckSchedulerTest {
         PriceTracking alertOff = tracking(product(20000), user(true), 21000, false, false);
         PriceTracking userAlertOff = tracking(product(20000), user(false), 21000, true, false);
         given(trackingRepository.findAllWithProductAndUser()).willReturn(List.of(alertOff, userAlertOff));
+        given(trackingRepository.markAchieved(any(), anyInt(), any())).willReturn(1);
 
         scheduler.check();
 
-        assertThat(alertOff.isAchieved()).isTrue();
-        assertThat(userAlertOff.isAchieved()).isTrue();
+        verify(trackingRepository, times(2)).markAchieved(any(), anyInt(), any());
         verify(notificationRepository, never()).save(any());
     }
 
@@ -109,6 +122,7 @@ class PriceCheckSchedulerTest {
 
         scheduler.check();
 
+        verify(trackingRepository, never()).markAchieved(any(), anyInt(), any());
         verify(notificationRepository, never()).save(any());
     }
 
@@ -119,7 +133,7 @@ class PriceCheckSchedulerTest {
 
         scheduler.check();
 
-        assertThat(tracking.isAchieved()).isFalse();
+        verify(trackingRepository, never()).markAchieved(any(), anyInt(), any());
     }
 
     @Test

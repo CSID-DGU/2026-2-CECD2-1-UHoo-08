@@ -56,6 +56,21 @@ public interface PriceTrackingRepository extends JpaRepository<PriceTracking, UU
     int deleteByIdAndUserId(@Param("trackingId") UUID trackingId,
                             @Param("userId") UUID userId);
 
+    /**
+     * 목표가 달성으로 바꾼다. 달성 관련 열만 고친다.
+     * 배치가 읽은 뒤 사용자가 목표가를 낮췄거나 이미 달성된 추적이면 바꾸지 않고 0을 돌려준다.
+     */
+    @Modifying
+    @Transactional
+    @Query(value = """
+            UPDATE price_trackings
+            SET is_achieved = true, achieved_at = :at, updated_at = :at
+            WHERE id = :trackingId AND is_achieved = false AND target_price >= :price
+            """, nativeQuery = true)
+    int markAchieved(@Param("trackingId") UUID trackingId,
+                     @Param("price") int price,
+                     @Param("at") LocalDateTime at);
+
     @Modifying
     @Transactional
     @Query(value = """

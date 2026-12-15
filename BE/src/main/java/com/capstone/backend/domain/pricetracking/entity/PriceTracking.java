@@ -46,11 +46,4 @@ public class PriceTracking {
 
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
-
-    /** 현재 최저가가 목표가 이하가 된 때를 남긴다 */
-    public void achieve(LocalDateTime at) {
-        this.isAchieved = true;
-        this.achievedAt = at;
-        this.updatedAt = at;
-    }
 }

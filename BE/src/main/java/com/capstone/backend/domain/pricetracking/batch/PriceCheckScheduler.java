@@ -26,6 +26,7 @@ import java.util.UUID;
  * 가격 기록은 달성한 추적의 제품도 남긴다. 가격 추이 화면은 달성 뒤에도 볼 수 있기 때문이다.
  * 현재 최저가가 목표가 이하가 되면 달성으로 바꾸고, 추적 알림과 사용자의 목표가 알림이 둘 다 켜져 있을 때만 알림을 만든다.
  * 이미 달성한 추적은 다시 알리지 않는다.
+ * 달성은 조건을 건 UPDATE 로 바꾼다. 배치가 읽은 뒤 사용자가 목표가를 낮췄으면 달성으로 바꾸지 않는다.
  */
 @Slf4j
 @Component
@@ -59,7 +60,10 @@ public class PriceCheckScheduler {
             if (tracking.isAchieved() || !reachedTarget(tracking)) {
                 continue;
             }
-            tracking.achieve(now);
+            // 엔티티를 고쳐 저장하면 모든 열이 다시 쓰여, 배치가 읽은 뒤 사용자가 바꾼 알림 설정을 덮어쓴다
+            if (priceTrackingRepository.markAchieved(tracking.getId(), product.getLowestPrice(), now) == 0) {
+                continue;
+            }
             achieved++;
 
             if (tracking.isAlertEnabled() && tracking.getUser().isTargetPriceAlert()) {
