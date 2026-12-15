@@ -11,10 +11,11 @@ import { Toggle } from "../../components/common/Toggle";
 import { StorePriceRow } from "../../components/product/StorePriceRow";
 import AppLayout from "../../layouts/AppLayout";
 
+// BE 가 기간마다 보내는 범위에 맞춘다. 1달은 하루, 3달은 한 주, 6달은 한 달 단위로 묶인다
 const TABS = [
-  { label: "1주", period: "DAILY" },
-  { label: "2주", period: "WEEKLY" },
-  { label: "한달", period: "MONTHLY" },
+  { label: "1달", period: "DAILY" },
+  { label: "3달", period: "WEEKLY" },
+  { label: "6달", period: "MONTHLY" },
 ];
 
 function fmt(n: number | null | undefined) {
@@ -285,7 +286,7 @@ function PriceChart({
   if (!history.length) {
     return (
       <div className="mt-3 flex h-[160px] items-center justify-center rounded-xl border border-gray-200 bg-white">
-        <p className="text-caption text-gray-300">가격 데이터가 없어요</p>
+        <p className="text-caption text-gray-300">아직 가격 기록이 없어요. 매일 아침 가격을 기록해요</p>
       </div>
     );
   }
