@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   type PriceTrackingDetail,
   getPriceTrackingDetail,
+  trackingErrorMessage,
   updateTracking,
 } from "../../api/priceTrackingApi";
 import { PageHeader } from "../../components/common/PageHeader";
@@ -58,8 +59,8 @@ export function PriceHistoryPage() {
       setData((d) => (d ? { ...d, targetPrice: price } : d));
       setShowSheet(false);
       setNewTargetPrice("");
-    } catch {
-      alert("목표가 설정에 실패했어요. 현재 최저가보다 낮은 금액으로 설정해주세요.");
+    } catch (err: unknown) {
+      alert(trackingErrorMessage(err, "목표가 설정에 실패했어요. 다시 시도해주세요."));
     } finally {
       setSaving(false);
     }
