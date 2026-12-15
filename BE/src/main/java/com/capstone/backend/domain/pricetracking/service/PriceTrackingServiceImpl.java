@@ -53,7 +53,7 @@ public class PriceTrackingServiceImpl implements PriceTrackingService {
     public PriceTrackingListResponse getPriceTrackings(UUID userId) {
         List<PriceTracking> allTrackings = trackingRepository.findByUserIdOrderByCreatedAtDesc(userId);
 
-        LocalDateTime monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay();
+        LocalDateTime monthStart = LocalDate.now(hwadamProperties.getZone()).withDayOfMonth(1).atStartOfDay();
         Long monthlySavings = trackingRepository.calculateMonthlySavings(userId, monthStart);
 
         List<PriceTrackingListResponse.AchievedItemDto> achieved = new ArrayList<>();
@@ -115,7 +115,7 @@ public class PriceTrackingServiceImpl implements PriceTrackingService {
         }
 
         if (product.getLowestPrice() != null && request.getTargetPrice() >= product.getLowestPrice()) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR);
+            throw new BusinessException(ErrorCode.TARGET_PRICE_TOO_HIGH);
         }
 
         User user = userRepository.findById(userId)
@@ -165,7 +165,7 @@ public class PriceTrackingServiceImpl implements PriceTrackingService {
         if (request.getTargetPrice() != null) {
             Product product = pt.getProduct();
             if (product.getLowestPrice() != null && request.getTargetPrice() >= product.getLowestPrice()) {
-                throw new BusinessException(ErrorCode.VALIDATION_ERROR);
+                throw new BusinessException(ErrorCode.TARGET_PRICE_TOO_HIGH);
             }
         }
 
