@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -87,7 +88,8 @@ public class PriceCheckScheduler {
                 .userId(tracking.getUser().getId())
                 .type(NOTIFICATION_TYPE)
                 .title("목표가에 도달했어요")
-                .body(String.format("%s이(가) %,d원이 됐어요. 목표가는 %,d원이에요.",
+                // 서버 기본 로케일에 따라 천 단위 구분자가 바뀌지 않게 한국 형식으로 고정한다
+                .body(String.format(Locale.KOREA, "%s이(가) %,d원이 됐어요. 목표가는 %,d원이에요.",
                         product.getName(), product.getLowestPrice(), tracking.getTargetPrice()))
                 .isRead(false)
                 .metadata(Map.of(
