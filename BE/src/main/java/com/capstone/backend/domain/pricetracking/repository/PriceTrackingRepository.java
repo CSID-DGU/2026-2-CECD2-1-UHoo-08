@@ -18,16 +18,25 @@ public interface PriceTrackingRepository extends JpaRepository<PriceTracking, UU
 
     boolean existsByUserIdAndProductId(UUID userId, UUID productId);
 
+    /** 가격 확인 배치에서 쓴다. 제품과 사용자를 함께 읽어 추적마다 따로 조회하지 않는다 */
+    @Query("SELECT pt FROM PriceTracking pt JOIN FETCH pt.product JOIN FETCH pt.user")
+    List<PriceTracking> findAllWithProductAndUser();
+
     long countByUserId(UUID userId);
 
     @Query("SELECT pt FROM PriceTracking pt WHERE pt.id = :id AND pt.user.id = :userId")
     Optional<PriceTracking> findByIdAndUserId(@Param("id") UUID id, @Param("userId") UUID userId);
 
+    /**
+     * 이번 달에 목표가를 달성한 추적에서 아낀 금액의 합.
+     * 추적을 시작할 때의 가격에서 현재 최저가를 뺀다. 시작할 때의 가격이 없는 추적은 더하지 않는다.
+     */
     @Query(value = """
-            SELECT COALESCE(SUM(p.lowest_price - pt.target_price), 0)
+            SELECT COALESCE(SUM(GREATEST(pt.start_price - p.lowest_price, 0)), 0)
             FROM price_trackings pt
             JOIN products p ON p.product_id = pt.product_id
             WHERE pt.user_id = :userId
+              AND pt.start_price IS NOT NULL
               AND pt.is_achieved = true
               AND pt.achieved_at >= :monthStart
             """, nativeQuery = true)
@@ -39,6 +48,21 @@ public interface PriceTrackingRepository extends JpaRepository<PriceTracking, UU
     @Query("DELETE FROM PriceTracking pt WHERE pt.id = :trackingId AND pt.user.id = :userId")
     int deleteByIdAndUserId(@Param("trackingId") UUID trackingId,
                             @Param("userId") UUID userId);
+
+    /**
+     * 목표가 달성으로 바꾼다. 달성 관련 열만 고친다.
+     * 배치가 읽은 뒤 사용자가 목표가를 낮췄거나 이미 달성된 추적이면 바꾸지 않고 0을 돌려준다.
+     */
+    @Modifying
+    @Transactional
+    @Query(value = """
+            UPDATE price_trackings
+            SET is_achieved = true, achieved_at = :at, updated_at = :at
+            WHERE id = :trackingId AND is_achieved = false AND target_price >= :price
+            """, nativeQuery = true)
+    int markAchieved(@Param("trackingId") UUID trackingId,
+                     @Param("price") int price,
+                     @Param("at") LocalDateTime at);
 
     @Modifying
     @Transactional

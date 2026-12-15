@@ -32,6 +32,10 @@ public class PriceTracking {
     @Column(name = "target_price", nullable = false)
     private Integer targetPrice;
 
+    /** 추적을 시작할 때의 현재 최저가. 이번 달 절약 금액을 구할 때 쓴다 */
+    @Column(name = "start_price")
+    private Integer startPrice;
+
     @Column(name = "alert_enabled", nullable = false)
     private boolean alertEnabled;
 

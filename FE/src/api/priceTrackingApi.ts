@@ -1,4 +1,5 @@
 import { api } from "../lib/api";
+import { apiErrorCode } from "./recommendationQueryApi";
 
 interface ApiResponse<T> {
   success: boolean;
@@ -110,3 +111,19 @@ export const updateAlertSettings = (targetPriceAlert: boolean, weeklyReport: boo
     targetPriceAlert,
     weeklyReport,
   });
+
+/** 추적 등록, 목표가 수정 실패를 화면에 보여줄 문장으로 바꾼다. 오류 본문은 { error: { code, message } } 모양이다 */
+export function trackingErrorMessage(error: unknown, fallback: string): string {
+  switch (apiErrorCode(error)) {
+    case "ALREADY_TRACKING":
+      return "이미 가격을 추적 중인 제품이에요. 가격 추적 목록에서 확인해 주세요.";
+    case "TARGET_PRICE_TOO_HIGH":
+      return "목표가는 현재 최저가보다 낮게 설정해 주세요.";
+    case "PRODUCT_NOT_FOUND":
+      return "제품 정보를 찾을 수 없어요.";
+    case "SESSION_EXPIRED":
+      return "다시 로그인해 주세요.";
+    default:
+      return fallback;
+  }
+}

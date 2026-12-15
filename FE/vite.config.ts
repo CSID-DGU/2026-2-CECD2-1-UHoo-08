@@ -131,6 +131,10 @@ export default defineConfig({
       "/wishlist": toBackend(),
       "/price-trackings": toBackend(),
       "/price-tracking": toBackend(),
+      "/home": toBackend(),
+      "/environment": toBackend(),
+      "/trends": toBackend(),
+      "/user-products": toBackend(),
       "/ai": {
         target: "http://localhost:8000",
         changeOrigin: true,
