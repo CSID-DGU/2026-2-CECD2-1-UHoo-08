@@ -29,21 +29,14 @@ public interface PriceTrackingRepository extends JpaRepository<PriceTracking, UU
 
     /**
      * 이번 달에 목표가를 달성한 추적에서 아낀 금액의 합.
-     * 추적을 시작한 날 이후 처음 기록한 가격에서 현재 최저가를 뺀다. 시작할 때의 기록이 없는 추적은 더하지 않는다.
+     * 추적을 시작할 때의 가격에서 현재 최저가를 뺀다. 시작할 때의 가격이 없는 추적은 더하지 않는다.
      */
     @Query(value = """
-            SELECT COALESCE(SUM(GREATEST(start_price.price - p.lowest_price, 0)), 0)
+            SELECT COALESCE(SUM(GREATEST(pt.start_price - p.lowest_price, 0)), 0)
             FROM price_trackings pt
             JOIN products p ON p.product_id = pt.product_id
-            JOIN LATERAL (
-                SELECT ph.price
-                FROM price_histories ph
-                WHERE ph.product_id = pt.product_id
-                  AND ph.recorded_at >= DATE_TRUNC('day', pt.created_at)
-                ORDER BY ph.recorded_at ASC
-                LIMIT 1
-            ) start_price ON true
             WHERE pt.user_id = :userId
+              AND pt.start_price IS NOT NULL
               AND pt.is_achieved = true
               AND pt.achieved_at >= :monthStart
             """, nativeQuery = true)

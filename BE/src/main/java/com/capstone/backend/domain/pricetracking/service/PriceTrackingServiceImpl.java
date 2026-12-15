@@ -126,6 +126,7 @@ public class PriceTrackingServiceImpl implements PriceTrackingService {
                 .user(user)
                 .product(product)
                 .targetPrice(request.getTargetPrice())
+                .startPrice(product.getLowestPrice())
                 .alertEnabled(request.getAlertEnabled())
                 .isAchieved(false)
                 .createdAt(now)
